@@ -56,7 +56,7 @@ class ForestGrowerTest {
                 }
             }
         }
-        assertTrue(top - 60 >= 9, "spire height " + (top - 60));
+        assertTrue(top - 60 >= 14, "spire height " + (top - 60));
     }
 
     @Test

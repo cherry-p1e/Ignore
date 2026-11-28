@@ -86,19 +86,37 @@ public final class ForestGrower {
         void set(int x, int y, int z, Part part, Face facing);
     }
 
-    /** Tree kinds; {@link #radius} is the ground footprint used to keep trees apart. */
+    /**
+     * Tree kinds. {@link #radius} is the ground footprint used to keep trees
+     * apart; {@link #reach} is how far the full-size tree (decorations
+     * included) can spread from its spot, so it is only planted where all of
+     * that lies inside the region; {@link #big} trees are limited per chunk.
+     */
     public enum Species {
-        SPIRE(2), BROAD(4), SAPLING(1), DEAD(2), FALLEN(3);
+        SPIRE(4, 12, true), BROAD(7, 15, true), YOUNG(3, 9, false), SAPLING(1, 3, false),
+        DEAD(3, 7, false), FALLEN(4, 15, false);
 
         final int radius;
+        final int reach;
+        final boolean big;
 
-        Species(int radius) {
+        Species(int radius, int reach, boolean big) {
             this.radius = radius;
+            this.reach = reach;
+            this.big = big;
         }
     }
 
     /** Scales tried for one tree, largest first. */
     private static final double[] SCALES = {1.0, 0.8, 0.62};
+    /** Broad trees keep their 2x2 trunk: one smaller try, then a young tree. */
+    private static final double[] BROAD_SCALES = {1.0, 0.85};
+    /** How high above its spot the tallest tree reaches (spire tip, crown top, crystals). */
+    private static final int TOP = 32;
+    /** A 2x2 trunk: the spot is its north-west column. */
+    private static final int[][] CORE2 = {{0, 0}, {1, 0}, {0, 1}, {1, 1}};
+    /** The ring of columns around a 2x2 trunk, without corners. */
+    private static final int[][] RING2 = {{-1, 0}, {-1, 1}, {2, 0}, {2, 1}, {0, -1}, {1, -1}, {0, 2}, {1, 2}};
     private static final long GROVE_SALT = 0x6A09E667F3BCC909L;
     private static final long DENSITY_SALT = 0x3C6EF372FE94F82BL;
     private static final long TINT_SALT = 0xA54FF53A5F1D36F1L;
@@ -124,7 +142,10 @@ public final class ForestGrower {
 
     /**
      * Grows trees and undergrowth on {@code surface}: {x, y, z} of ground
-     * blocks with air above, all inside one chunk.
+     * blocks with air above, all inside one chunk: 2-6 trees (1-3 of them
+     * big, more where the stand is dense) and 2-4 saplings. Every tree is
+     * only planted where all of it fits in the region at full size, so big
+     * trees are not shrunk at the region edge.
      */
     public void grow(List<int[]> surface) {
         if (surface.isEmpty()) {
@@ -134,23 +155,49 @@ public final class ForestGrower {
         Collections.shuffle(spots, random);
         int[] mid = surface.get(surface.size() / 2);
         double density = GroundCover.noise(seed ^ DENSITY_SALT, mid[0] / 40.0, mid[2] / 40.0);
-        int wanted = 3 + (int) Math.round(density * 5) + random.nextInt(2);
+        int wanted = 2 + (int) Math.round(density * 3) + random.nextInt(2);
+        int bigWanted = 1 + (int) Math.round(density * 2);
+        int saplingsWanted = 2 + random.nextInt(3);
+        int trees = 0;
+        int big = 0;
+        int saplings = 0;
         int tries = 0;
         for (int[] spot : spots) {
-            if (planted.size() >= wanted || tries > 80) {
+            if ((trees >= wanted && saplings >= saplingsWanted) || tries > 80) {
                 break;
             }
             Species species = pick(spot[0], spot[2]);
+            if (species.big && big >= bigWanted) {
+                species = species == Species.BROAD ? Species.YOUNG : Species.SAPLING;
+            }
+            if (species == Species.SAPLING ? saplings >= saplingsWanted : trees >= wanted) {
+                continue;
+            }
             if (!separated(spot[0], spot[2], species.radius) || voidEdge(spot[0], spot[1], spot[2])) {
                 continue;
             }
-            if (species != Species.SAPLING && crowded(spot[0], spot[1], spot[2])) {
+            if (species != Species.SAPLING && crowded(spot[0], spot[1], spot[2], species.big ? 3 : 2)) {
+                continue;
+            }
+            if (!fits(spot, species.reach)) {
                 continue;
             }
             tries++;
-            plant(species, spot);
+            Species done = plant(species, spot);
+            if (done == Species.SAPLING) {
+                saplings++;
+            } else if (done != null) {
+                trees++;
+                big += done.big ? 1 : 0;
+            }
         }
         undergrowth(surface);
+    }
+
+    /** True if everything within {@code reach} of {@code spot}, up to the tallest tree top, is inside the region. */
+    private boolean fits(int[] spot, int reach) {
+        return canvas.inBounds(spot[0] - reach, spot[1] - 4, spot[2] - reach)
+                && canvas.inBounds(spot[0] + reach + 1, spot[1] + TOP, spot[2] + reach + 1);
     }
 
     /** Species by grove noise: some groves are spire fields, others broad canopies. */
@@ -158,15 +205,19 @@ public final class ForestGrower {
         double g = GroundCover.noise(seed ^ GROVE_SALT, x / 36.0, z / 36.0);
         double spire = 0.08 + 0.75 * g * g;
         double broad = 0.08 + 0.75 * (1 - g) * (1 - g);
-        double sapling = 0.30;
+        double young = 0.10 + 0.12 * (1 - g);
+        double sapling = 0.24;
         double dead = 0.07;
-        double fallen = 0.08;
-        double roll = random.nextDouble() * (spire + broad + sapling + dead + fallen);
+        double fallen = 0.07;
+        double roll = random.nextDouble() * (spire + broad + young + sapling + dead + fallen);
         if ((roll -= spire) < 0) {
             return Species.SPIRE;
         }
         if ((roll -= broad) < 0) {
             return Species.BROAD;
+        }
+        if ((roll -= young) < 0) {
+            return Species.YOUNG;
         }
         if ((roll -= sapling) < 0) {
             return Species.SAPLING;
@@ -194,27 +245,40 @@ public final class ForestGrower {
         plant(species, spot);
     }
 
-    private void plant(Species species, int[] spot) {
+    /**
+     * Plans the tree in full and writes it only if every block fits; if not,
+     * tries it smaller, then a smaller kind (broad to young tree), then a
+     * sapling. Returns the kind that was grown, or null.
+     */
+    private Species plant(Species species, int[] spot) {
         long treeSeed = random.nextLong();
         List<Species> order = new ArrayList<>();
         order.add(species);
+        if (species == Species.BROAD) {
+            order.add(Species.YOUNG);
+        }
         if (species != Species.SAPLING) {
             order.add(Species.SAPLING);
         }
         for (Species kind : order) {
-            double[] scales = kind == Species.SAPLING ? new double[] {1.0} : SCALES;
+            double[] scales = switch (kind) {
+                case SAPLING -> new double[] {1.0};
+                case BROAD -> BROAD_SCALES;
+                default -> SCALES;
+            };
             for (double scale : scales) {
                 Plan plan = new Plan();
                 Random shape = new Random(treeSeed);
                 switch (kind) {
                     case SPIRE -> spire(plan, shape, spot, scale);
                     case BROAD -> broad(plan, shape, spot, scale);
+                    case YOUNG -> young(plan, shape, spot, scale);
                     case SAPLING -> sapling(plan, shape, spot);
                     case DEAD -> dead(plan, shape, spot, scale);
                     case FALLEN -> fallen(plan, shape, spot, scale);
                 }
                 if (plan.blocked || plan.blocks.isEmpty()) {
-                    return;
+                    return null;
                 }
                 if (plan.clipped) {
                     continue;
@@ -222,22 +286,26 @@ public final class ForestGrower {
                 plan.commit();
                 planted.add(new int[] {spot[0], spot[2], (int) Math.ceil(kind.radius * scale)});
                 grown.merge(kind, 1, Integer::sum);
-                return;
+                return kind;
             }
         }
+        return null;
     }
 
     // ---------------------------------------------------------------- species
 
-    /** Tall tapering crystal spire with shards jutting out and small spires at its foot. */
+    /**
+     * Tall tapering crystal spire, up to 7 wide at the foot, with shards
+     * jutting out and small spires around its foot.
+     */
     private void spire(Plan plan, Random r, int[] spot, double scale) {
         int x = spot[0];
         int y = spot[1];
         int z = spot[2];
-        int height = Math.max(5, (int) Math.round((9 + r.nextInt(6)) * scale));
-        double base = (height >= 11 ? 2.25 : 1.6) * Math.max(scale, 0.75);
+        int height = Math.max(7, (int) Math.round((14 + r.nextInt(13)) * scale));
+        double base = 2.0 + 1.5 * Math.clamp((height - 12) / 14.0, 0.0, 1.0);
         Face lean = Face.SIDES[r.nextInt(4)];
-        int leanEvery = r.nextBoolean() ? 3 + r.nextInt(4) : Integer.MAX_VALUE;
+        int leanEvery = r.nextBoolean() ? Math.max(4, height / 3 + r.nextInt(Math.max(1, height / 3))) : Integer.MAX_VALUE;
         int cx = x;
         int cz = z;
         if (!plan.trunk(x, y + 1, z, Part.CALCITE)) {
@@ -250,7 +318,7 @@ public final class ForestGrower {
                 cz += lean.dz;
             }
             double t = i / (double) (height - 1);
-            double radius = base * Math.pow(1 - t, 1.4);
+            double radius = base * Math.pow(1 - t, 0.9) + (t < 0.92 ? 0.3 : 0);
             int at = y + 1 + i;
             core[i] = new int[] {cx, at, cz};
             int reach = (int) Math.floor(radius);
@@ -259,10 +327,11 @@ public final class ForestGrower {
                     if (dx * dx + dz * dz > radius * radius + 0.3) {
                         continue;
                     }
-                    if (i == 0 && !plan.solidAt(cx + dx, y, cz + dz)) {
+                    Part part = spireMaterial(r, t, dx == 0 && dz == 0);
+                    if (i == 0 && !plan.footing(cx + dx, y, cz + dz, part)) {
                         continue;
                     }
-                    plan.put(cx + dx, at, cz + dz, spireMaterial(r, t, dx == 0 && dz == 0));
+                    plan.put(cx + dx, at, cz + dz, part);
                 }
             }
         }
@@ -270,13 +339,13 @@ public final class ForestGrower {
         plan.put(tip[0], tip[1] + 1, tip[2], Part.CLUSTER, Face.UP);
         int shards = height / 4 + r.nextInt(2);
         for (int s = 0; s < shards; s++) {
-            int[] from = core[(int) (height * (0.25 + 0.6 * r.nextDouble()))];
+            int[] from = core[(int) (height * (0.3 + 0.55 * r.nextDouble()))];
             int dx = r.nextInt(3) - 1;
             int dz = r.nextInt(3) - 1;
             if (dx == 0 && dz == 0) {
                 dx = 1;
             }
-            int length = 1 + r.nextInt(height >= 11 ? 3 : 2);
+            int length = 2 + r.nextInt(height >= 18 ? 3 : 2);
             int px = from[0];
             int py = from[1];
             int pz = from[2];
@@ -293,15 +362,16 @@ public final class ForestGrower {
         }
         if (scale >= 0.8) {
             int satellites = 1 + r.nextInt(3);
+            int ring = (int) Math.ceil(base) + 1;
             for (int s = 0; s < satellites; s++) {
                 double angle = r.nextDouble() * Math.PI * 2;
-                int dist = 2 + r.nextInt(2);
+                int dist = ring + r.nextInt(2);
                 int sx = x + (int) Math.round(Math.cos(angle) * dist);
                 int sz = z + (int) Math.round(Math.sin(angle) * dist);
                 if (!plan.solidAt(sx, y, sz)) {
                     continue;
                 }
-                int small = 2 + r.nextInt(4);
+                int small = 3 + r.nextInt(height >= 18 ? 4 : 3);
                 int ox = Integer.signum(sx - x);
                 int oz = Integer.signum(sz - z);
                 int px = sx;
@@ -312,6 +382,9 @@ public final class ForestGrower {
                         pz += oz;
                     }
                     plan.put(px, y + 1 + k, pz, k == small - 1 && r.nextBoolean() ? Part.BUDDING : Part.AMETHYST);
+                    if (k < small / 2 && small >= 6) {
+                        plan.put(px - ox, y + 1 + k, pz, Part.CALCITE);
+                    }
                 }
                 plan.put(px, y + 1 + small, pz, Part.CLUSTER, Face.UP);
             }
@@ -322,7 +395,7 @@ public final class ForestGrower {
     private static Part spireMaterial(Random r, double t, boolean center) {
         double roll = r.nextDouble();
         if (t < 0.3) {
-            return roll < 0.15 ? Part.TUFF : Part.CALCITE;
+            return roll < (t < 0.08 ? 0.3 : 0.15) ? Part.TUFF : Part.CALCITE;
         }
         if (t < 0.65) {
             if (!center && roll > 0.975) {
@@ -333,12 +406,73 @@ public final class ForestGrower {
         return roll < 0.2 ? Part.BUDDING : roll < 0.27 ? Part.PURPLE_GLASS : Part.AMETHYST;
     }
 
-    /** Branching trunk with several lumpy, half-hollow crowns. */
+    /**
+     * A massive crystal tree: a 2x2 dark trunk (a third of them buttressed
+     * to about 4x4 at the foot) with wide roots, two tiers of thick
+     * diagonal branches and a big lumpy, half-hollow crown on each branch
+     * end and on top.
+     */
     private void broad(Plan plan, Random r, int[] spot, double scale) {
         int x = spot[0];
         int y = spot[1];
         int z = spot[2];
-        int trunk = Math.max(3, (int) Math.round((5 + r.nextInt(3)) * scale));
+        double cool = cool(x, z);
+        int trunk = Math.max(7, (int) Math.round((9 + r.nextInt(6)) * scale));
+        boolean massive = scale >= 0.95 && r.nextInt(3) == 0;
+        for (int i = 1; i <= trunk + 1; i++) {
+            for (int[] c : CORE2) {
+                if (!plan.core(x + c[0], y, i, z + c[1], bark(r))) {
+                    return;
+                }
+            }
+        }
+        int flare = massive ? 3 + r.nextInt(2) : 1 + r.nextInt(2);
+        for (int[] c : RING2) {
+            int high = massive ? flare - r.nextInt(2) : r.nextInt(3) == 0 ? 0 : flare - r.nextInt(2);
+            for (int i = 1; i <= high; i++) {
+                Part part = i == 1 && r.nextInt(3) == 0 ? Part.BLACKSTONE : bark(r);
+                if (i == 1 && !plan.footing(x + c[0], y, z + c[1], part)) {
+                    break;
+                }
+                plan.put(x + c[0], y + i, z + c[1], part);
+            }
+        }
+        double mx = x + 0.5;
+        double mz = z + 0.5;
+        roots(plan, r, mx, y, mz, massive ? 6 + r.nextInt(3) : 4 + r.nextInt(3), massive ? 2.5 : 1.6, massive ? 5 : 4);
+        long crownSeed = r.nextLong();
+        int branches = scale >= 0.95 ? 3 + r.nextInt(3) : 3;
+        double turn = r.nextDouble() * Math.PI * 2;
+        for (int b = 0; b < branches; b++) {
+            double angle = turn + b * Math.PI * 2 / branches + (r.nextDouble() - 0.5) * 0.8;
+            double cos = Math.cos(angle);
+            double sin = Math.sin(angle);
+            boolean low = b % 2 == 1;
+            int from = low ? (int) (trunk * 0.55) + r.nextInt(2) : trunk - 2 - r.nextInt(2);
+            int length = (int) Math.round((low ? 4 + r.nextInt(4) : 3 + r.nextInt(4)) * scale);
+            int sx = cos >= 0 ? x + 1 : x;
+            int sz = sin >= 0 ? z + 1 : z;
+            int ex = (int) Math.round(mx + cos * (length + 1));
+            int ez = (int) Math.round(mz + sin * (length + 1));
+            int ey = y + from + Math.max(2, (int) Math.round(length * (0.55 + r.nextDouble() * 0.45)));
+            plan.branch(sx, y + from, sz, ex, ey, ez, r, 0.5);
+            double rx = (2.8 + r.nextDouble() * 1.4) * scale;
+            double ry = rx * (0.7 + r.nextDouble() * 0.25);
+            double rz = (2.8 + r.nextDouble() * 1.4) * scale;
+            plan.crown(ex, ey + 1, ez, rx, ry, rz, crownSeed + b, r, cool);
+        }
+        double top = (4.2 + r.nextDouble() * 1.3) * scale;
+        plan.crown(x + r.nextInt(2), y + trunk + 2, z + r.nextInt(2), top, top * 0.85, top, crownSeed - 1, r, cool);
+        plan.decorate(r, 0.04, 0.03, 0.16);
+        plan.thorns(r, 0.02);
+    }
+
+    /** A young crystal tree: the size between a sapling and a full broad tree, one block thick. */
+    private void young(Plan plan, Random r, int[] spot, double scale) {
+        int x = spot[0];
+        int y = spot[1];
+        int z = spot[2];
+        int trunk = Math.max(3, (int) Math.round((5 + r.nextInt(4)) * scale));
         double cool = cool(x, z);
         for (int i = 1; i <= trunk + 1; i++) {
             if (!plan.trunk(x, y + i, z, bark(r))) {
@@ -346,14 +480,10 @@ public final class ForestGrower {
             }
         }
         if (scale >= 0.8) {
-            for (Face side : Face.SIDES) {
-                if (r.nextInt(3) > 0 && plan.solidAt(x + side.dx, y, z + side.dz)) {
-                    plan.put(x + side.dx, y + 1, z + side.dz, r.nextInt(3) == 0 ? Part.SMOOTH_BASALT : Part.BLACKSTONE);
-                }
-            }
+            roots(plan, r, x, y, z, 3 + r.nextInt(2), 1.0, 2);
         }
         long crownSeed = r.nextLong();
-        int branches = scale >= 0.8 ? 2 + r.nextInt(3) : 2;
+        int branches = scale >= 0.8 ? 2 + r.nextInt(2) : 2;
         double turn = r.nextDouble() * Math.PI * 2;
         for (int b = 0; b < branches; b++) {
             double angle = turn + b * Math.PI * 2 / branches + (r.nextDouble() - 0.5) * 0.9;
@@ -362,16 +492,43 @@ public final class ForestGrower {
             int ex = x + (int) Math.round(Math.cos(angle) * length);
             int ez = z + (int) Math.round(Math.sin(angle) * length);
             int ey = y + from + Math.max(1, (int) Math.round(length * (0.6 + r.nextDouble() * 0.5)));
-            plan.line(x, y + from, z, ex, ey, ez, r);
-            double rx = (1.7 + r.nextDouble() * 1.0) * scale;
+            plan.branch(x, y + from, z, ex, ey, ez, r, 0);
+            double rx = (1.8 + r.nextDouble() * 1.0) * scale;
             double ry = rx * (0.8 + r.nextDouble() * 0.25);
-            double rz = (1.7 + r.nextDouble() * 1.0) * scale;
+            double rz = (1.8 + r.nextDouble() * 1.0) * scale;
             plan.crown(ex, ey + 1, ez, rx, ry, rz, crownSeed + b, r, cool);
         }
-        double top = (2.2 + r.nextDouble() * 1.0) * scale;
+        double top = (2.4 + r.nextDouble() * 1.0) * scale;
         plan.crown(x, y + trunk + 2, z, top, top * 0.9, top, crownSeed - 1, r, cool);
         plan.decorate(r, 0.04, 0.03, 0.16);
         plan.thorns(r, 0.03);
+    }
+
+    /**
+     * Roots on the ground around a trunk centred at {@code cx, cz}:
+     * {@code count} dark ridges starting {@code from} out, up to
+     * {@code longest} blocks long, following the ground a block up or down.
+     */
+    private static void roots(Plan plan, Random r, double cx, int y, double cz, int count, double from, int longest) {
+        double turn = r.nextDouble() * Math.PI * 2;
+        for (int k = 0; k < count; k++) {
+            double angle = turn + k * Math.PI * 2 / count + (r.nextDouble() - 0.5) * 0.6;
+            int length = 1 + r.nextInt(longest);
+            int ground = y;
+            for (int step = 0; step < length; step++) {
+                int px = (int) Math.floor(cx + Math.cos(angle) * (from + step));
+                int pz = (int) Math.floor(cz + Math.sin(angle) * (from + step));
+                if (plan.solidAt(px, ground + 1, pz) && !plan.planned(px, ground + 1, pz)) {
+                    ground++;
+                } else if (!plan.solidAt(px, ground, pz)) {
+                    ground--;
+                }
+                if (!plan.solidAt(px, ground, pz)) {
+                    break;
+                }
+                plan.put(px, ground + 1, pz, r.nextInt(3) == 0 ? Part.SMOOTH_BASALT : Part.BLACKSTONE);
+            }
+        }
     }
 
     /** Short stem with a tiny crown, or a crystal tuft on the ground. */
@@ -402,60 +559,111 @@ public final class ForestGrower {
         plan.decorate(r, 0.12, 0.1, 0.2);
     }
 
-    /** A bare, weathered trunk with a couple of stubby branches. */
+    /**
+     * A bare, weathered trunk with stubby branches; the taller ones are 2x2
+     * with a broken, jagged top and a few buttresses.
+     */
     private void dead(Plan plan, Random r, int[] spot, double scale) {
         int x = spot[0];
         int y = spot[1];
         int z = spot[2];
-        int height = Math.max(3, (int) Math.round((4 + r.nextInt(4)) * scale));
+        int height = Math.max(4, (int) Math.round((7 + r.nextInt(7)) * scale));
+        boolean wide = height >= 10;
+        int[][] cells = wide ? CORE2 : new int[][] {{0, 0}};
         for (int i = 1; i <= height; i++) {
-            Part part = i > height - 2 ? Part.SMOOTH_BASALT : r.nextInt(3) == 0 ? Part.TUFF : Part.BLACKSTONE;
-            if (!plan.trunk(x, y + i, z, part)) {
-                return;
+            for (int c = 0; c < cells.length; c++) {
+                if (c > 0 && i > height - 3 && r.nextInt(5) < 2 + (i - (height - 3))) {
+                    continue;
+                }
+                Part part = i > height - 2 ? Part.SMOOTH_BASALT : r.nextInt(3) == 0 ? Part.TUFF : Part.BLACKSTONE;
+                if (!plan.core(x + cells[c][0], y, i, z + cells[c][1], part)) {
+                    return;
+                }
             }
         }
-        int branches = 1 + r.nextInt(2);
+        if (wide) {
+            for (int[] c : RING2) {
+                if (r.nextInt(3) == 0) {
+                    Part part = r.nextBoolean() ? Part.BLACKSTONE : Part.SMOOTH_BASALT;
+                    if (plan.footing(x + c[0], y, z + c[1], part)) {
+                        plan.put(x + c[0], y + 1, z + c[1], part);
+                    }
+                }
+            }
+        }
+        int branches = wide ? 2 + r.nextInt(3) : 1 + r.nextInt(2);
         for (int b = 0; b < branches; b++) {
             Face side = Face.SIDES[r.nextInt(4)];
-            int from = y + 2 + r.nextInt(Math.max(1, height - 2));
-            int length = 1 + r.nextInt(2);
+            int sx = wide && side.dx > 0 ? x + 1 : x;
+            int sz = wide && side.dz > 0 ? z + 1 : z;
+            int from = y + 2 + r.nextInt(Math.max(1, height - 3));
+            int length = wide ? 2 + r.nextInt(3) : 1 + r.nextInt(2);
             for (int k = 1; k <= length; k++) {
-                plan.put(x + side.dx * k, from + k, z + side.dz * k, r.nextBoolean() ? Part.BLACKSTONE : Part.SMOOTH_BASALT);
+                Part part = r.nextBoolean() ? Part.BLACKSTONE : Part.SMOOTH_BASALT;
+                plan.put(sx + side.dx * k, from + k, sz + side.dz * k, part);
+                if (wide && k == 1) {
+                    plan.put(sx + side.dx * k, from, sz + side.dz * k, part);
+                }
             }
         }
         plan.decorate(r, 0.05, 0.08, 0);
         plan.thorns(r, 0.05);
     }
 
-    /** A toppled log lying on the ground, crystals sprouting from its top. */
+    /**
+     * A toppled log lying on the ground next to its broken stump, crystals
+     * sprouting from its top; long logs are 2x2 thick.
+     */
     private void fallen(Plan plan, Random r, int[] spot, double scale) {
         int x = spot[0];
         int y = spot[1];
         int z = spot[2];
         Face dir = Face.SIDES[r.nextInt(4)];
-        int length = Math.max(3, (int) Math.round((4 + r.nextInt(4)) * scale));
-        if (!plan.trunk(x, y + 1, z, Part.DEEPSLATE)) {
-            return;
+        Face side = dir.dx != 0 ? Face.SOUTH : Face.EAST;
+        int length = Math.max(3, (int) Math.round((6 + r.nextInt(6)) * scale));
+        boolean thick = length >= 8;
+        int width = thick ? 2 : 1;
+        int stump = thick ? 2 + r.nextInt(2) : 2;
+        for (int w = 0; w < width; w++) {
+            int sx = x + side.dx * w;
+            int sz = z + side.dz * w;
+            int high = w == 0 ? stump : stump - 1;
+            for (int i = 1; i <= high; i++) {
+                Part part = i == 1 ? Part.DEEPSLATE : r.nextBoolean() ? Part.TUFF : Part.SMOOTH_BASALT;
+                if (!plan.core(sx, y, i, sz, part)) {
+                    return;
+                }
+            }
         }
-        plan.trunk(x, y + 2, z, r.nextBoolean() ? Part.TUFF : Part.SMOOTH_BASALT);
+        int start = thick ? 3 : 2;
         int gaps = 0;
-        for (int k = 2; k < length + 2; k++) {
+        for (int k = start; k < length + start; k++) {
+            int layers = thick && k < length + start - 1 ? 2 : 1;
             int lx = x + dir.dx * k;
             int lz = z + dir.dz * k;
             if (!plan.solidAt(lx, y, lz) && ++gaps > 1) {
                 break;
             }
-            double roll = r.nextDouble();
-            Part part = roll < 0.25 ? Part.TUFF : roll < 0.4 ? Part.SMOOTH_BASALT : Part.DEEPSLATE;
             if (!plan.free(lx, y + 1, lz)) {
                 break;
             }
-            plan.put(lx, y + 1, lz, part);
-            int top = r.nextInt(6);
-            if (top < 2) {
-                plan.put(lx, y + 2, lz, top == 0 ? Part.CLUSTER : Part.MEDIUM_BUD, Face.UP);
-            } else if (top == 2) {
-                plan.put(lx, y + 2, lz, Part.END_ROD, Face.UP);
+            for (int w = 0; w < width; w++) {
+                int wx = lx + side.dx * w;
+                int wz = lz + side.dz * w;
+                for (int l = 1; l <= layers; l++) {
+                    double roll = r.nextDouble();
+                    Part part = roll < 0.25 ? Part.TUFF : roll < 0.4 ? Part.SMOOTH_BASALT : Part.DEEPSLATE;
+                    if (l == 1 && !plan.solidAt(wx, y, wz) && !plan.free(wx, y, wz)) {
+                        break;
+                    }
+                    plan.put(wx, y + l, wz, part);
+                }
+                int top = r.nextInt(6);
+                if (top < 2) {
+                    plan.put(wx, y + layers + 1, wz, top == 0 ? Part.CLUSTER : Part.MEDIUM_BUD, Face.UP);
+                } else if (top == 2 && r.nextBoolean()) {
+                    plan.put(wx, y + layers + 1, wz, Part.END_ROD, Face.UP);
+                }
             }
         }
         plan.decorate(r, 0.08, 0, 0);
@@ -538,13 +746,13 @@ public final class ForestGrower {
 
     /**
      * True if a neighbouring chunk's tree already stands close by: anything
-     * at head height within two blocks. Keeps walkable gaps across chunk
-     * borders, where {@link #separated} cannot see.
+     * at head height within {@code near} blocks. Keeps walkable gaps across
+     * chunk borders, where {@link #separated} cannot see.
      */
-    private boolean crowded(int x, int y, int z) {
+    private boolean crowded(int x, int y, int z, int near) {
         int found = 0;
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int dz = -2; dz <= 2; dz++) {
+        for (int dx = -near; dx <= near + 1; dx++) {
+            for (int dz = -near; dz <= near + 1; dz++) {
                 for (int dy = 2; dy <= 3; dy++) {
                     if (canvas.inBounds(x + dx, y + dy, z + dz) && !canvas.isAir(x + dx, y + dy, z + dz)
                             && ++found > 1) {
@@ -664,15 +872,75 @@ public final class ForestGrower {
             blocks.put(key(x, y, z), new int[] {x, y, z, part.ordinal(), facing.ordinal()});
         }
 
-        /** A branch: a 3D line of bark, diagonal where it climbs. */
-        void line(int x0, int y0, int z0, int x1, int y1, int z1, Random r) {
+        /**
+         * A block of a wide trunk, {@code i} above the ground level {@code y}.
+         * The lowest layer may grow out of a terrain bump (the block is
+         * skipped) or stand over a small dip (filled down to the ground); a
+         * column over the void does not fit. Any other taken block abandons
+         * the tree.
+         */
+        boolean core(int x, int y, int i, int z, Part part) {
+            int at = y + i;
+            if (!canvas.inBounds(x, at, z)) {
+                clipped = true;
+                return false;
+            }
+            if (free(x, at, z)) {
+                if (i == 1 && !footing(x, y, z, part)) {
+                    clipped = true;
+                    return false;
+                }
+                put(x, at, z, part);
+                return true;
+            }
+            if (!planned(x, at, z) && canvas.isSolid(x, at, z) && (i == 1 || (i == 2 && !planned(x, y + 1, z)))) {
+                return true;
+            }
+            blocked = true;
+            return false;
+        }
+
+        /**
+         * Makes sure a block at {@code y + 1} stands on something: true if
+         * {@code (x, y, z)} is solid, or once the air under it is filled with
+         * {@code fill} down to solid ground at most three blocks lower.
+         */
+        boolean footing(int x, int y, int z, Part fill) {
+            if (solidAt(x, y, z)) {
+                return true;
+            }
+            for (int d = y - 1; d >= y - 3; d--) {
+                if (solidAt(x, d, z)) {
+                    for (int f = d + 1; f <= y; f++) {
+                        if (!free(x, f, z)) {
+                            return false;
+                        }
+                        put(x, f, z, fill);
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * A branch: a 3D line of bark, diagonal where it climbs. Along the
+         * first {@code thick} share of its length it is two blocks thick
+         * (a block under it and one beside it).
+         */
+        void branch(int x0, int y0, int z0, int x1, int y1, int z1, Random r, double thick) {
             int steps = Math.max(Math.abs(x1 - x0), Math.max(Math.abs(y1 - y0), Math.abs(z1 - z0)));
+            boolean alongX = Math.abs(x1 - x0) >= Math.abs(z1 - z0);
             for (int i = 1; i <= steps; i++) {
                 double t = i / (double) steps;
                 int x = (int) Math.round(x0 + (x1 - x0) * t);
                 int y = (int) Math.round(y0 + (y1 - y0) * t);
                 int z = (int) Math.round(z0 + (z1 - z0) * t);
                 put(x, y, z, bark(r));
+                if (t <= thick) {
+                    put(x, y - 1, z, bark(r));
+                    put(alongX ? x : x + 1, y, alongX ? z + 1 : z, bark(r));
+                }
             }
         }
 

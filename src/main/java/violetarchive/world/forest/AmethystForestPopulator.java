@@ -26,7 +26,7 @@ public final class AmethystForestPopulator extends BlockPopulator {
     /** What the forest grows; a column topped by these may hide end stone below. */
     private static final Set<Material> GROWN = grown();
     /** How far under a column's top to look through trees for the ground. */
-    private static final int TREE_DEPTH = 24;
+    private static final int TREE_DEPTH = 40;
     /** Column scan step; End island tops are much thicker than this. */
     private static final int SCAN_STRIDE = 4;
     /** City check: one sampled column every this many blocks on each axis. */

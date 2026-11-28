@@ -20,8 +20,9 @@ import javax.imageio.ImageIO;
  * java -cp target/classes:target/test-classes violetarchive.world.forest.ForestPreview OUT_DIR [seed]
  * </pre>
  * Writes {@code forest_preview_a.png}, {@code _b} (two opposite corners) and
- * {@code _close} (the middle 2x2 chunks, larger) and {@code _species} (four trees
- * of each species on flat ground) into OUT_DIR.
+ * {@code _close} (the middle 2x2 chunks, larger), {@code _species} (four trees
+ * of each species on flat ground) and {@code _big} (the spire and broad rows,
+ * larger) into OUT_DIR.
  */
 public final class ForestPreview {
     private static final Color BACKGROUND = new Color(18, 12, 28);
@@ -40,16 +41,18 @@ public final class ForestPreview {
         ImageIO.write(render(world, 0, 0, 0, all, all, 9, 40), "png", new File(out, "forest_preview_a.png"));
         ImageIO.write(render(world, 2, 0, 0, all, all, 9, 40), "png", new File(out, "forest_preview_b.png"));
         ImageIO.write(render(world, 1, 24, 24, 56, 56, 16, 54), "png", new File(out, "forest_preview_close.png"));
-        ImageIO.write(specimens(seed), "png", new File(out, "forest_preview_species.png"));
+        ImageIO.write(specimens(seed, 0), "png", new File(out, "forest_preview_species.png"));
+        ImageIO.write(specimens(seed, 2), "png", new File(out, "forest_preview_big.png"));
         System.out.println("grown=" + world.grown + " outOfRegionWrite=" + world.outOfRegionWrite
                 + " looseCrystal=" + world.looseCrystal);
     }
 
-    /** One row per species (spire, broad, sapling, dead, fallen), four trees each, on flat ground. */
-    static BufferedImage specimens(long seed) {
+    /** One row per species (spire, broad, young, sapling, dead, fallen), four trees each, on flat ground. */
+    static BufferedImage specimens(long seed, int rows) {
         ForestGrower.Species[] kinds = ForestGrower.Species.values();
         int cols = 4;
-        PreviewWorld world = new PreviewWorld(Math.max(kinds.length, cols), 0);
+        int cell = 32;
+        PreviewWorld world = new PreviewWorld(Math.max(kinds.length, cols) * 2, 0);
         int extent = world.chunks * 16;
         for (int x = 0; x < extent; x++) {
             for (int z = 0; z < extent; z++) {
@@ -61,10 +64,13 @@ public final class ForestPreview {
         ForestGrower grower = new ForestGrower(world.canvas(0, 0, extent, extent), new Random(seed), seed);
         for (int row = 0; row < kinds.length; row++) {
             for (int col = 0; col < cols; col++) {
-                grower.plantOne(kinds[row], new int[] {col * 16 + 8, 60, row * 16 + 8});
+                grower.plantOne(kinds[row], new int[] {col * cell + 16, 60, row * cell + 16});
             }
         }
-        return render(world, 0, 0, 0, cols * 16, kinds.length * 16, 12, 56);
+        if (rows > 0) {
+            return render(world, 0, 0, 0, cols * cell, rows * cell, 14, 56);
+        }
+        return render(world, 0, 0, 0, cols * cell, kinds.length * cell, 8, 56);
     }
 
     /**
@@ -75,7 +81,7 @@ public final class ForestPreview {
         int w = x1 - x0;
         int d = z1 - z0;
         int span = Math.max(w, d);
-        int maxY = 90;
+        int maxY = 100;
         int width = (w + d) * tile + tile * 4;
         int height = (w + d) * tile / 2 + (maxY - minY) * tile + tile * 4;
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
