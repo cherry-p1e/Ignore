@@ -294,11 +294,22 @@ abstract class BoundBrain implements Goal<Mob> {
     protected void face(LivingEntity target) {
         Location from = mob.getLocation();
         Location to = target.getLocation();
-        mob.setRotation(GuardArc.yawTowards(to.getX() - from.getX(), to.getZ() - from.getZ()), 0);
+        turn(mob, GuardArc.yawTowards(to.getX() - from.getX(), to.getZ() - from.getZ()));
     }
 
-    protected float yaw() {
-        return mob.getLocation().getYaw();
+    /**
+     * Where the body faces. {@code getLocation().getYaw()} of a living entity is its HEAD yaw,
+     * which drifts on its own (left over from vanilla look goals, or looking at a target), so the
+     * guard arc, attack shapes and telegraphs all use the body.
+     */
+    float yaw() {
+        return mob.getBodyYaw();
+    }
+
+    /** Turn body and head to {@code yaw} now. */
+    static void turn(LivingEntity entity, float yaw) {
+        entity.setRotation(yaw, 0);
+        entity.setBodyYaw(yaw);
     }
 
     static double horizontal(Location a, Location b) {

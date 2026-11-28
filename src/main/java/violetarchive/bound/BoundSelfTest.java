@@ -237,7 +237,7 @@ final class BoundSelfTest {
             throw new IllegalStateException("custodian spawn refused (difficulty " + end.getDifficulty() + ")");
         }
         SPAWNED.add(b.mob().getUniqueId());
-        b.mob().setRotation(yaw, 0);
+        BoundBrain.turn(b.mob(), yaw);
         return (CustodianBrain) b;
     }
 
@@ -247,7 +247,7 @@ final class BoundSelfTest {
             throw new IllegalStateException("scribe spawn refused (difficulty " + end.getDifficulty() + ")");
         }
         SPAWNED.add(b.mob().getUniqueId());
-        b.mob().setRotation(yaw, 0);
+        BoundBrain.turn(b.mob(), yaw);
         return (ScribeBrain) b;
     }
 
@@ -391,7 +391,7 @@ final class BoundSelfTest {
         check("guarded hit costs 5 poise", Math.abs(c.poise().fraction() - expected) < 0.01,
                 "poise " + c.poise().fraction() + " expected " + expected);
         moveTo(z, facing(0, 0, 0));
-        z.setRotation(0, 0);
+        BoundBrain.turn(z, 0);
         z.setNoDamageTicks(0);
         z.damage(4, back);
         check("guard does not cover the back", z.getHealth() < hp - 0.5, "lost " + (hp - z.getHealth()));
@@ -422,8 +422,8 @@ final class BoundSelfTest {
         }
         moveTo(target, at(2.2, 0));
         tick(c);
-        check("facing tracks the target before the lock", GuardArc.yawDelta(z.getLocation().getYaw(), -90) < 2,
-                "yaw " + z.getLocation().getYaw());
+        check("facing tracks the target before the lock", GuardArc.yawDelta(z.getBodyYaw(), -90) < 2,
+                "yaw " + z.getBodyYaw());
         moveTo(target, at(0, 2.2));
         drive(c, 40, () -> !Float.isNaN(c.lockedYaw()));
         check("facing locks " + service.tuning().custodian().cleaveLock() + "t before the hit",
@@ -434,10 +434,10 @@ final class BoundSelfTest {
         boolean turned = false;
         for (int i = lockAt + 1; i < windup; i++) {
             tick(c);
-            turned |= GuardArc.yawDelta(z.getLocation().getYaw(), 0) > 1;
+            turned |= GuardArc.yawDelta(z.getBodyYaw(), 0) > 1;
         }
         check("no turning after the lock", !turned && c.state() == CustodianBrain.State.WINDUP,
-                "yaw " + z.getLocation().getYaw() + " state " + c.state());
+                "yaw " + z.getBodyYaw() + " state " + c.state());
         tick(c);
         check("active frame after " + windup + "t wind-up", c.state() == CustodianBrain.State.ACTIVE, "state " + c.state());
         check("stepping aside dodges the cleave", Math.abs(target.getHealth() - hp) < 0.001, "");
@@ -527,7 +527,7 @@ final class BoundSelfTest {
         check("parry via StaggerHub staggers (guard down)", c.state() == CustodianBrain.State.STAGGER && !c.guarding(),
                 "state " + c.state());
         moveTo(z, facing(0, 0, 180));
-        z.setRotation(180, 0);
+        BoundBrain.turn(z, 180);
         z.setNoDamageTicks(0);
         hp = z.getHealth();
         z.damage(3, back);
@@ -557,7 +557,7 @@ final class BoundSelfTest {
                 - service.tuning().custodian().scale() - service.tuning().custodian().rageScaleBonus()) < 0.001,
                 "raged " + c.raged() + " hp " + z.getHealth());
         moveTo(z, facing(0, 0, 0));
-        z.setRotation(0, 0);
+        BoundBrain.turn(z, 0);
         Zombie target = dummy(0, 2.2);
         c.forceTarget(target);
         c.forceAttack(CustodianAttack.CLEAVE);

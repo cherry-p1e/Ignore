@@ -205,7 +205,7 @@ final class CustodianBrain extends BoundBrain {
         double dz = it.getZ() - me.getZ();
         double dist = Math.hypot(dx, dz);
         float bearing = GuardArc.yawTowards(dx, dz);
-        double angle = GuardArc.yawDelta(me.getYaw(), bearing);
+        double angle = GuardArc.yawDelta(yaw(), bearing);
         boolean circling = circle.update(bearing);
         CustodianAttack pick = forcedAttack != null ? forcedAttack
                 : picker.pick(dist, angle, circling, turtling(target, now), recent,
@@ -332,7 +332,7 @@ final class CustodianBrain extends BoundBrain {
                     Signals.lightClick(zombie.getLocation());
                 }
             }
-            zombie.setRotation(lockedYaw, 0);
+            turn(zombie, lockedYaw);
         }
         if (age % 3 == 0) {
             telegraphFx(age >= lockAt);
@@ -348,7 +348,7 @@ final class CustodianBrain extends BoundBrain {
 
     private void telegraphFx(boolean locked) {
         Location at = zombie.getLocation();
-        float facing = locked ? lockedYaw : at.getYaw();
+        float facing = locked ? lockedYaw : yaw();
         Vector fwd = forward(facing);
         switch (current) {
             case BASH -> {
@@ -387,7 +387,7 @@ final class CustodianBrain extends BoundBrain {
     /** The active frame: one hit test with the locked yaw. */
     private void execute() {
         Location o = zombie.getLocation();
-        float facing = Float.isNaN(lockedYaw) ? o.getYaw() : lockedYaw;
+        float facing = Float.isNaN(lockedYaw) ? yaw() : lockedYaw;
         Vector fwd = forward(facing);
         World w = zombie.getWorld();
         switch (current) {
@@ -458,7 +458,7 @@ final class CustodianBrain extends BoundBrain {
 
     private void active(long now, int age) {
         if (!Float.isNaN(lockedYaw)) {
-            zombie.setRotation(lockedYaw, 0);
+            turn(zombie, lockedYaw);
         }
         if (age < ACTIVE_TICKS) {
             return;
@@ -621,11 +621,12 @@ final class CustodianBrain extends BoundBrain {
         AttributeInstance max = zombie.getAttribute(Attribute.MAX_HEALTH);
         LivingEntity target = currentTarget();
         var melee = service.melee();
-        return "custodian " + state + (current == null ? "" : " " + current + (comboIndex > 0 ? "#2" : ""))
+        return "custodian " + state + " steps " + steps + (current == null ? "" : " " + current + (comboIndex > 0 ? "#2" : ""))
                 + " hp " + Math.round(zombie.getHealth()) + "/" + (max == null ? "?" : Math.round(max.getValue()))
                 + " poise " + Math.round(poise.fraction() * 100) + "%"
                 + " rage " + raged
                 + " guard " + guarding()
+                + " yaw " + Math.round(yaw()) + "/" + Math.round(zombie.getLocation().getYaw())
                 + " token " + melee.holds(zombie.getUniqueId())
                 + (target == null ? "" : " holders " + melee.holderCount(target.getUniqueId()) + "/" + melee.maxHolders()
                 + " since-telegraph " + melee.sinceLastGrant(target.getUniqueId(), now))

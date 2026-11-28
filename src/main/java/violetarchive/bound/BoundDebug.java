@@ -142,6 +142,9 @@ final class BoundDebug {
         if (!mob.isValid()) {
             return null;
         }
+        // spawn() sets only the entity yaw; without this the body starts at 0 and the head and
+        // body then settle somewhere in between, so the mob would not face where it was placed
+        BoundBrain.turn(mob, at.getYaw());
         return service.ensure(mob);
     }
 

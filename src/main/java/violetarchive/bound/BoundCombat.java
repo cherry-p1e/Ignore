@@ -38,12 +38,12 @@ final class BoundCombat implements Listener {
         Entity source = event.getDamager();
         Location me = custodian.mob().getLocation();
         Location from = source.getLocation();
-        if (!GuardArc.covers(me.getYaw(), from.getX() - me.getX(), from.getZ() - me.getZ(),
+        if (!GuardArc.covers(custodian.yaw(), from.getX() - me.getX(), from.getZ() - me.getZ(),
                 service.tuning().custodian().guardArc())) {
             return;
         }
         event.setCancelled(true);
-        Location shield = me.clone().add(CustodianBrain.forward(me.getYaw()).multiply(0.6)).add(0, 1.1, 0);
+        Location shield = me.clone().add(CustodianBrain.forward(custodian.yaw()).multiply(0.6)).add(0, 1.1, 0);
         me.getWorld().playSound(shield, Sound.ITEM_SHIELD_BLOCK, SoundCategory.HOSTILE, 1f, 0.9f);
         me.getWorld().playSound(shield, Sound.BLOCK_ANVIL_PLACE, SoundCategory.HOSTILE, 0.35f, 1.8f);
         me.getWorld().spawnParticle(Particle.CRIT, shield, 10, 0.2, 0.25, 0.2, 0.25);

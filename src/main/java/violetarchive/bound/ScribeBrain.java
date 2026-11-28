@@ -438,7 +438,7 @@ final class ScribeBrain extends BoundBrain {
     /** Where spells leave the Scribe: in front of its chest. */
     Location hand() {
         Location at = evoker.getLocation();
-        return at.clone().add(CustodianBrain.forward(at.getYaw()).multiply(0.5)).add(0, 1.35, 0);
+        return at.clone().add(CustodianBrain.forward(yaw()).multiply(0.5)).add(0, 1.35, 0);
     }
 
     private void faceCastTarget() {
