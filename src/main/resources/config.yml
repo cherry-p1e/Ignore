@@ -38,3 +38,70 @@ items:
   books:
     # Ticks a dropped archive book drifts upward.
     float-ticks: 60
+
+# Purpur Watcher boss (library yard). Health is set by the structure module.
+# Ticks: 20 = 1 second. Distances in blocks.
+watcher:
+  activation-radius: 32       # a player this close wakes the watcher
+  bar-radius: 32              # boss bar shown to players this close
+  first-attack-delay: 40      # pause after waking before the first attack
+  rest-ticks: 30              # pause between attacks
+  stagger-ticks: 60
+  exposed-multiplier: 1.5     # damage taken while the shell gapes after the slam
+  stagger-multiplier: 1.75    # damage taken while staggered
+  phase-two-fraction: 0.5     # health fraction that starts phase two
+  phase-shift-ticks: 40       # invulnerable transition
+  phase-shift-push: 1.2       # push-back strength (no damage)
+  phase-shift-push-radius: 8
+  leash-radius: 40            # no player this close for leash-ticks -> full reset
+  leash-ticks: 600
+  poise:
+    max: 100
+    regen-delay: 80
+    regen-per-tick: 2
+    shatter: 25               # poise lost when a lifted block is shattered
+  hurl:
+    windup-ticks: 20          # lift + shake before release
+    aim-lock-ticks: 6         # aim freezes this long before release
+    recovery-ticks: 25        # shell half open afterwards
+    volley-gap-ticks: 10      # phase two: time between the blocks of one volley
+    max-blocks-phase-two: 3
+    damage: 5
+    speed: 0.5                # blocks per tick, at most 0.6
+    max-range: 24
+    lift-radius: 6
+    min-lift-distance: 2
+    target-range: 20
+    hit-margin: 0.45          # half size of the thrown block for hit tests
+    arrow-shatter-distance: 0.7
+    rise-height: 1.2
+  slam:
+    trigger-radius: 5         # a player this close ...
+    trigger-ticks: 60         # ... for this long gets slammed
+    radius: 4
+    windup-ticks: 30
+    exposed-ticks: 50
+    damage: 7
+    knockback: 0.9
+  wave:
+    windup-ticks: 25
+    recovery-ticks: 30
+    damage: 4
+    speed: 0.35               # ring growth per tick
+    max-radius: 10
+    band-width: 0.6
+    height: 0.6               # jump higher than this to clear the ring
+    chance: 0.4               # phase two: chance to pick the wave over a hurl
+  # Plain full blocks the watcher may lift. Block entities, falling blocks and
+  # non-full blocks are refused even if listed.
+  liftable:
+    - END_STONE
+    - END_STONE_BRICKS
+    - PURPUR_BLOCK
+    - PURPUR_PILLAR
+    - STONE_BRICKS
+    - CRACKED_STONE_BRICKS
+    - MOSSY_STONE_BRICKS
+    - COBBLESTONE
+    - CALCITE
+    - AMETHYST_BLOCK
