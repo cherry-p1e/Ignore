@@ -8,9 +8,9 @@ import violetarchive.Keys;
  * that share a lock id.
  */
 public enum ArchiveKind {
-    /** Library: vault chest in the back room, Purpur Watcher in the yard (~24 blocks away). */
-    LIBRARY("violetarchive:library", "violetarchive:archive/vault", Keys.WATCHER, (byte) 1, 30, "Purpur Watcher"),
-    /** Tower: chest in the roof slab, Archive Sentry on the roof (2 blocks away). */
+    /** Library: vault chest behind the reading hall, Purpur Watcher on the courtyard dais (~29 blocks away). */
+    LIBRARY("violetarchive:library", "violetarchive:archive/vault", Keys.WATCHER, (byte) 1, 36, "Purpur Watcher"),
+    /** Tower: chest under the roof canopy, Archive Sentry in the middle of the roof (~4 blocks away). */
     TOWER("violetarchive:tower", "violetarchive:archive/tower", Keys.SENTRY, (byte) 2, 8, "Archive Sentry");
 
     private final String structure;

@@ -7,7 +7,10 @@ import java.util.function.Supplier;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.TileState;
+import org.bukkit.entity.Ageable;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Shulker;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.world.AsyncStructureGenerateEvent;
@@ -17,11 +20,17 @@ import org.bukkit.event.world.AsyncStructureGenerateEvent;
  *
  * <p>The game fires {@link AsyncStructureGenerateEvent} once for every chunk
  * the structure touches, usually on a world-generation thread. The chest and
- * its guard can land in different chunks (the library watcher is ~24 blocks
+ * its guard can land in different chunks (the library watcher is ~29 blocks
  * from the vault), so the lock id is derived from the structure instance
  * itself (world, structure key, placement cell, see {@link #instanceLock}):
  * every chunk of the same building computes the same UUID, and chest and
  * guard pair up without ever seeing each other.
+ *
+ * <p>The templates also carry the Bound as undressed template mobs
+ * ({@link StructureKeys#ENEMY}). Generation may "finalize" them like natural
+ * spawns (random gear, baby zombies); the entity transformer puts them back to
+ * the template contract (adult, empty hands, persistent) and leaves the rest
+ * to the enemy module.
  *
  * <p>The transformers only touch the block state / entity they are handed.
  * {@link ArchiveRepair} catches anything they miss when the chunk loads.
@@ -38,6 +47,7 @@ public final class GenerationArming implements Listener {
     private final Supplier<StructureConfig> config;
     private final AtomicInteger chests = new AtomicInteger();
     private final AtomicInteger guards = new AtomicInteger();
+    private final AtomicInteger bound = new AtomicInteger();
 
     public GenerationArming(Supplier<StructureConfig> config) {
         this.config = config;
@@ -67,6 +77,8 @@ public final class GenerationArming implements Listener {
                 // Each archive template holds exactly one shulker: its guard.
                 GuardArming.arm(shulker, kind, lockId, new int[] {x, y, z}, numbers);
                 guards.incrementAndGet();
+            } else if (entity instanceof Mob mob && keepTemplate(mob)) {
+                bound.incrementAndGet();
             }
             return allowed;
         });
@@ -80,6 +92,29 @@ public final class GenerationArming implements Listener {
     /** Guards armed by the entity transformer since enable (debug statistics). */
     public int guardsArmed() {
         return guards.get();
+    }
+
+    /** Bound template mobs placed by generation since enable (debug statistics). */
+    public int boundPlaced() {
+        return bound.get();
+    }
+
+    /**
+     * Restores a Bound template mob to the template contract after the game's
+     * spawn finalisation. Returns false when the mob is not a Bound template.
+     */
+    static boolean keepTemplate(Mob mob) {
+        if (!mob.getPersistentDataContainer().has(StructureKeys.ENEMY, PersistentDataType.STRING)) {
+            return false;
+        }
+        if (mob instanceof Ageable ageable) {
+            ageable.setAdult();
+        }
+        mob.getEquipment().clear();
+        mob.setCanPickupItems(false);
+        mob.setPersistent(true);
+        mob.setRemoveWhenFarAway(false);
+        return true;
     }
 
     /**

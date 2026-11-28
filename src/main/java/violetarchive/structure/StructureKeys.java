@@ -21,6 +21,12 @@ public final class StructureKeys {
     public static final NamespacedKey SEAL_SLOT = key("seal_slot");
     /** BYTE on a template shulker: 1 = Purpur Watcher, 2 = Archive Sentry. */
     public static final NamespacedKey GUARD_SLOT = key("guard_slot");
+    /**
+     * STRING on a template mob ({@code custodian}, {@code scribe}): the Bound
+     * enemy it is. Written by {@code generate_pack.py}; the enemy module dresses
+     * any mob carrying it (DESIGN 2.1, spawn contract).
+     */
+    public static final NamespacedKey ENEMY = key("enemy");
     /** World PDC container: lock id -> INTEGER_ARRAY chest position. */
     public static final NamespacedKey SEALS = key("seals");
     /** World PDC container: lock id -> INTEGER_ARRAY where the guard died. */

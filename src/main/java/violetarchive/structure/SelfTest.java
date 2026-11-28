@@ -20,9 +20,13 @@ import org.bukkit.block.TileState;
 import org.bukkit.command.CommandSender;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
+import org.bukkit.entity.Ageable;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Evoker;
 import org.bukkit.entity.Item;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Shulker;
+import org.bukkit.entity.Zombie;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityRemoveEvent;
@@ -32,6 +36,7 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.loot.LootTable;
 import org.bukkit.loot.Lootable;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.StructureSearchResult;
 import violetarchive.debug.DebugRoot;
 import violetarchive.item.ArchiveItems;
@@ -44,7 +49,9 @@ import violetarchive.item.ArchiveItems;
  * hopper, a key respawn) report later through {@code selftest-report}.
  *
  * <p>{@code selftest gen} finds an ungenerated library and tower far away,
- * generates their chunks asynchronously and checks that generation armed them.
+ * generates their chunks and checks that generation armed them, that the
+ * Bound template mobs arrived with their {@code violetarchive:enemy} id, and
+ * how much of the foundation stands on terrain.
  */
 final class SelfTest {
     private static final int BASE_X = 5000;
@@ -399,6 +406,69 @@ final class SelfTest {
                 + ", repairs +" + repairs + ")", chests >= 1 && guards >= 1 && repairs == 0);
         int[] recorded = module.registry().chest(end, lockId);
         out.check("gen " + name + ": seal recorded in world data", recorded != null && recorded[0] == chest.getX());
+        checkBound(out, end, kind, name, chest);
+        if (home != null) {
+            reportFoundation(out, end, kind, name, home);
+        }
+    }
+
+    /** Template mobs each building must carry (DESIGN 2.1): custodians, scribes. */
+    static final int[] BOUND_EXPECTED = {2, 1};
+
+    private void checkBound(Out out, World end, ArchiveKind kind, String name, Block chest) {
+        int radius = kind == ArchiveKind.LIBRARY ? 40 : 24;
+        Location at = chest.getLocation().add(0.5, 0.5, 0.5);
+        int custodians = 0;
+        int scribes = 0;
+        int wrong = 0;
+        StringBuilder where = new StringBuilder();
+        for (Mob mob : end.getNearbyEntitiesByType(Mob.class, at, radius)) {
+            String id = mob.getPersistentDataContainer().get(StructureKeys.ENEMY, PersistentDataType.STRING);
+            if (id == null) {
+                continue;
+            }
+            boolean template = mob.isPersistent() && !mob.getRemoveWhenFarAway()
+                    && !(mob instanceof Ageable ageable && !ageable.isAdult());
+            if ("custodian".equals(id) && mob instanceof Zombie && template) {
+                custodians++;
+            } else if ("scribe".equals(id) && mob instanceof Evoker && template) {
+                scribes++;
+            } else {
+                wrong++;
+            }
+            Location loc = mob.getLocation();
+            where.append(where.isEmpty() ? "" : ", ").append(id).append(" @")
+                    .append(loc.getBlockX() - chest.getX()).append(',')
+                    .append(loc.getBlockY() - chest.getY()).append(',')
+                    .append(loc.getBlockZ() - chest.getZ());
+        }
+        out.info("gen " + name + ": Bound near the chest (offsets from it): " + (where.isEmpty() ? "none" : where));
+        out.check("gen " + name + ": template Bound " + custodians + " custodian (Zombie) + " + scribes
+                        + " scribe (Evoker) with violetarchive:enemy, persistent, adult (expect "
+                        + BOUND_EXPECTED[0] + " + " + BOUND_EXPECTED[1] + ", other " + wrong + ")",
+                custodians == BOUND_EXPECTED[0] && scribes == BOUND_EXPECTED[1] && wrong == 0);
+    }
+
+    /**
+     * How many columns under the arena (library, 23x23 round the Watcher) or
+     * the plinth (tower, 13x13 round the Sentry) have terrain right under the
+     * template's bottom layer. Information only: it depends on the island.
+     */
+    private static void reportFoundation(Out out, World end, ArchiveKind kind, String name, int[] home) {
+        int half = kind == ArchiveKind.LIBRARY ? 11 : 6;
+        int bottom = home[1] - (kind == ArchiveKind.LIBRARY ? 4 : 21);
+        int solid = 0;
+        int total = 0;
+        for (int dx = -half; dx <= half; dx++) {
+            for (int dz = -half; dz <= half; dz++) {
+                total++;
+                if (end.getBlockAt(home[0] + dx, bottom - 1, home[2] + dz).getType().isSolid()) {
+                    solid++;
+                }
+            }
+        }
+        out.info("gen " + name + ": " + solid + "/" + total + " foundation columns stand on terrain (bottom y "
+                + bottom + ")");
     }
 
     // --- report -----------------------------------------------------------------

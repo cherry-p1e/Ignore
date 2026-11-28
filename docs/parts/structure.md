@@ -11,7 +11,11 @@ vanilla lock component. The guard shulker gets `violetarchive:watcher` or
 derive the same lock id from the building's placement cell, so no polling is
 needed. Buildings from older versions are repaired when their chunks load:
 an unsealed archive chest is paired with the nearest guard (library: within
-30 blocks, tower: within 8). `/violetarchive structure repair` runs the same
+36 blocks, the Watcher sits ~29 from the vault; tower: within 8).
+Template Bound mobs (`violetarchive:enemy` = `custodian` / `scribe`) are left
+to the enemy module; the entity transformer only puts them back to the
+template contract after vanilla spawn finalisation (adult, empty hands,
+persistent). Layouts: `docs/parts/buildings.md`. `/violetarchive structure repair` runs the same
 pass over loaded chunks.
 
 ### Seals
@@ -70,5 +74,8 @@ answers a blow.
 - `repair`: re-arms unarmed archives in loaded chunks.
 - `selftest` (console): seal, key, guard, repair and loot checks at x=z=5000 in
   the End, PASS/FAIL per check, cleans up. `selftest gen` generates a fresh
-  library and tower far away and checks they were armed during generation.
+  library and tower far away and checks they were armed during generation,
+  that each carries 2 Custodians (Zombie) + 1 Scribe (Evoker) with their
+  `violetarchive:enemy` id, and reports how many foundation columns stand on
+  terrain.
   `selftest-report` prints checks that need game ticks (real hopper).

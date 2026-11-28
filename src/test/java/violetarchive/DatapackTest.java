@@ -26,6 +26,22 @@ class DatapackTest {
         assertTrue(library.contains("WORLD_SURFACE_WG"));
         assertTrue(library.contains("minecraft:end_highlands"));
         assertFalse(library.contains("minecraft:the_end"));
+        String tower = text("/pack/data/violetarchive/worldgen/structure/tower.json");
+        for (String structure : new String[] {library, tower}) {
+            // Template y=0 sits in the surface layer (jigsaw ground level delta 1); the
+            // thin beard builds terrain up under the foundation.
+            assertTrue(structure.contains("\"absolute\": 0"), structure);
+            assertTrue(structure.contains("\"terrain_adaptation\": \"beard_thin\""), structure);
+            assertTrue(structure.contains("\"size\": 1"), structure);
+            // Not in the void biome: a start over empty void lands at the bottom of the world.
+            assertFalse(structure.contains("minecraft:small_end_islands"), structure);
+            // ...and a start in an empty column of an island biome is refused (box below min y + 10).
+            assertTrue(structure.contains("\"dimension_padding\": 10"), structure);
+        }
+        for (String pool : new String[] {"library", "tower"}) {
+            assertTrue(text("/pack/data/violetarchive/worldgen/template_pool/" + pool + ".json")
+                    .contains("\"projection\": \"rigid\""), pool);
+        }
         assertNull(DatapackTest.class.getResource("/pack/data/minecraft/dimension/the_end.json"));
     }
 

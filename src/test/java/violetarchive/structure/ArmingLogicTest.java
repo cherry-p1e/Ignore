@@ -58,8 +58,9 @@ class ArmingLogicTest {
         assertEquals(ArchiveKind.LIBRARY, ArchiveKind.bySlot((byte) 1));
         assertEquals(ArchiveKind.TOWER, ArchiveKind.bySlot((byte) 2));
         assertEquals(ArchiveKind.TOWER, ArchiveKind.byStructure("violetarchive:tower"));
-        // The library watcher sits ~24.4 blocks from the vault chest (26,3,7 vs 2,2,11).
-        assertTrue(ArchiveKind.LIBRARY.pairRange() >= Math.sqrt(24 * 24 + 1 + 4 * 4) + 1);
+        // The library watcher sits ~29 blocks from the vault chest (31,4,16 vs 2,3,16);
+        // StructureNbtTest checks the range against the template itself.
+        assertTrue(ArchiveKind.LIBRARY.pairRange() >= Math.sqrt(29 * 29 + 1) + 1);
         assertTrue(ArchiveKind.TOWER.pairRange() >= 3);
     }
 
