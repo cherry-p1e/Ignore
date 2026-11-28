@@ -7,5 +7,10 @@
   "item.violetarchive.resonant_shard": "Resonant Shard",
   "item.violetarchive.resonant_shard.lore": "It still hums with the archivists' song.",
   "entity.violetarchive.purpur_watcher": "Purpur Watcher",
-  "entity.violetarchive.shardling": "Shardling"
+  "entity.violetarchive.shardling": "Shardling",
+  "entity.violetarchive.archive_custodian": "Archive Custodian",
+  "entity.violetarchive.archive_scribe": "Archive Scribe",
+  "entity.violetarchive.page": "Page",
+  "item.violetarchive.custodians_aegis": "Custodian's Aegis",
+  "item.violetarchive.custodians_aegis.lore": "The Custodians held the archive doors with it, throwing back whoever struck it."
 }

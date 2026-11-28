@@ -44,10 +44,10 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 import violetarchive.combat.Poise;
 import violetarchive.combat.StaggerHub;
+import violetarchive.combat.TokenCoordinator;
 import violetarchive.core.Transients;
 import violetarchive.fx.Signals;
 import violetarchive.item.ArchiveItems;
-import violetarchive.world.TokenCoordinator;
 import violetarchive.world.WorldKeys;
 
 /**
