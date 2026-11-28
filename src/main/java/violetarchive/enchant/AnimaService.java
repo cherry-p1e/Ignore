@@ -241,7 +241,8 @@ public final class AnimaService implements Listener {
         AnimaRoll travel = sx > 0 ? AnimaRoll.EAST : sx < 0 ? AnimaRoll.WEST : sz > 0 ? AnimaRoll.SOUTH : AnimaRoll.NORTH;
         if (data instanceof Directional directional) {
             AnimaRoll current = roll(directional.getFacing());
-            BlockFace face = face(current == null ? AnimaRoll.UP : AnimaRoll.next(travel, current));
+            BlockFace face = face(current == null ? AnimaRoll.UP
+                    : AnimaRoll.nextOpen(travel, current, roll -> lidFree(dest, face(roll), block)));
             if (directional.getFaces().contains(face)) {
                 directional.setFacing(face);
             }
@@ -261,6 +262,12 @@ public final class AnimaService implements Listener {
         world.playSound(to, Sound.BLOCK_SHULKER_BOX_CLOSE, SoundCategory.BLOCKS, 0.35f, 1.3f);
         world.spawnParticle(Particle.END_ROD, to, 4, 0.3, 0.3, 0.3, 0.01);
         return dest;
+    }
+
+    /** True when the lid of a box at {@code at} facing {@code face} has room to open ({@code leaving} becomes air). */
+    private static boolean lidFree(Block at, BlockFace face, Block leaving) {
+        Block next = at.getRelative(face);
+        return next.equals(leaving) || next.isPassable();
     }
 
     private void refuse(Block block) {

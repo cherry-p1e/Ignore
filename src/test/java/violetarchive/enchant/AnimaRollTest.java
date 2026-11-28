@@ -28,4 +28,17 @@ class AnimaRollTest {
         assertEquals(AnimaRoll.UP, AnimaRoll.next(AnimaRoll.UP, AnimaRoll.EAST));
         assertEquals(AnimaRoll.UP, AnimaRoll.next(AnimaRoll.DOWN, AnimaRoll.WEST));
     }
+
+    @Test
+    void blockedLidSidesAreSkipped() {
+        // rolling east from EAST would put the lid down onto the ground: go on to WEST
+        assertEquals(AnimaRoll.WEST, AnimaRoll.nextOpen(AnimaRoll.EAST, AnimaRoll.EAST, roll -> roll != AnimaRoll.DOWN));
+        // west side walled too: back upright
+        assertEquals(AnimaRoll.UP, AnimaRoll.nextOpen(AnimaRoll.EAST, AnimaRoll.EAST,
+                roll -> roll != AnimaRoll.DOWN && roll != AnimaRoll.WEST));
+        // nothing free at all: upright
+        assertEquals(AnimaRoll.UP, AnimaRoll.nextOpen(AnimaRoll.NORTH, AnimaRoll.UP, roll -> false));
+        // free: the plain cycle
+        assertEquals(AnimaRoll.EAST, AnimaRoll.nextOpen(AnimaRoll.EAST, AnimaRoll.UP, roll -> true));
+    }
 }
