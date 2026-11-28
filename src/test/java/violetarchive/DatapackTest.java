@@ -62,6 +62,15 @@ class DatapackTest {
         assertFalse(supplies.contains("set_enchantments"));
         String vault = text("/pack/data/violetarchive/loot_table/archive/vault.json");
         assertTrue(vault.contains("amethyst_shard"));
+        for (String reward : new String[] {"minecraft:ender_pearl", "minecraft:shulker_shell", "minecraft:diamond",
+                "minecraft:enchant_with_levels", "#minecraft:on_random_loot"}) {
+            assertTrue(vault.contains(reward), "vault " + reward);
+        }
+        String tower = text("/pack/data/violetarchive/loot_table/archive/tower.json");
+        for (String reward : new String[] {"minecraft:ender_pearl", "minecraft:shulker_shell", "minecraft:diamond",
+                "minecraft:random_chance"}) {
+            assertTrue(tower.contains(reward), "tower " + reward);
+        }
         String swords = text("/pack/data/violetarchive/loot_table/archive/swords.json");
         assertTrue(swords.contains("set_enchantments"));
         assertFalse(swords.contains("\"functions\""));

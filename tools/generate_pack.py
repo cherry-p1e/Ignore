@@ -251,6 +251,15 @@ def enchant(name, level):
     return {"type": "minecraft:set_enchantments", "enchantments": {f"minecraft:{name}": level}}
 
 
+def enchant_levels(low, high):
+    """Vanilla random enchantment, same syntax as end_city_treasure in 26.3."""
+    return {
+        "type": "minecraft:enchant_with_levels",
+        "levels": uniform(low, high),
+        "options": "#minecraft:on_random_loot",
+    }
+
+
 def rolls(value):
     if isinstance(value, int):
         return value
@@ -367,14 +376,26 @@ def write_loot() -> None:
         ]),
         "vault": table([
             pool(1, [item("minecraft:amethyst_shard", modifiers=[set_count(4, 8)])]),
-            pool((2, 4), [item("minecraft:book", modifiers=[set_count(1, 3)])]),
+            pool(1, [item("minecraft:ender_pearl", modifiers=[set_count(2, 4)])]),
+            pool(1, [item("minecraft:shulker_shell", modifiers=[set_count(2, 4)])]),
+            pool(1, [item("minecraft:diamond", modifiers=[set_count(1, 2)])]),
+            pool(1, [item("minecraft:experience_bottle", modifiers=[set_count(3, 6)])]),
+            pool(1, [item("minecraft:book", modifiers=[enchant_levels(25, 35)])]),
+            pool((1, 2), [item("minecraft:book", modifiers=[set_count(1, 3)])]),
         ]),
         "tower": table([
-            pool(1, [item("minecraft:amethyst_shard", modifiers=[set_count(4, 8)])]),
-            pool(1, [item("minecraft:chorus_fruit", modifiers=[set_count(2, 6)])]),
-            pool(1, [item("minecraft:ender_pearl", modifiers=[set_count(1, 2)])]),
-            pool(1, [item("minecraft:book", modifiers=[set_count(2, 6)])]),
-            pool(1, [item("minecraft:crying_obsidian", modifiers=[set_count(1, 4)])]),
+            pool(1, [item("minecraft:amethyst_shard", modifiers=[set_count(3, 6)])]),
+            pool(1, [item("minecraft:ender_pearl", modifiers=[set_count(1, 3)])]),
+            pool(1, [item("minecraft:shulker_shell", modifiers=[set_count(1, 2)])]),
+            pool(1, [
+                item("minecraft:chorus_fruit", weight=3, modifiers=[set_count(2, 6)]),
+                item("minecraft:gold_ingot", weight=2, modifiers=[set_count(2, 5)]),
+                item("minecraft:crying_obsidian", weight=2, modifiers=[set_count(1, 4)]),
+            ]),
+            pool(1, [item("minecraft:diamond")],
+                 condition={"type": "minecraft:random_chance", "chance": 0.5}),
+            pool(1, [item("minecraft:book", modifiers=[enchant_levels(15, 25)])]),
+            pool(1, [item("minecraft:book", modifiers=[set_count(1, 4)])]),
         ]),
     }
     for name, body in tables.items():
@@ -405,14 +426,23 @@ def pillar(axis="y"):
     return block("minecraft:purpur_pillar", {"axis": axis})
 
 
+# Marker the plugin reads to know which chest of a template must be sealed
+# (1 = library vault, 2 = tower). Block entities keep Bukkit data under
+# "PublicBukkitValues", entities under "BukkitValues".
+SEAL_SLOTS = {"vault": 1, "tower": 2}
+
+
 def chest(facing, loot):
-    return block("minecraft:chest", {
-        "facing": facing, "type": "single", "waterlogged": "false",
-    }, {
+    nbt = {
         "LootTable": f"violetarchive:archive/{loot}",
         "id": "minecraft:chest",
         "components": {},
-    })
+    }
+    if loot in SEAL_SLOTS:
+        nbt["PublicBukkitValues"] = {"violetarchive:seal_slot": Byte(SEAL_SLOTS[loot])}
+    return block("minecraft:chest", {
+        "facing": facing, "type": "single", "waterlogged": "false",
+    }, nbt)
 
 
 def lantern(hanging):
@@ -441,7 +471,7 @@ def pane():
     })
 
 
-def written_book(title, page):
+def written_book(title, pages):
     return {
         "id": "minecraft:written_book",
         "count": 1,
@@ -451,19 +481,19 @@ def written_book(title, page):
                 "author": "Archive",
                 "generation": 0,
                 "resolved": Byte(1),
-                "pages": Lst("string", [page]),
+                "pages": Lst("string", pages),
             }
         },
     }
 
 
-def lectern(facing, title, page):
+def lectern(facing, title, pages):
     return block("minecraft:lectern", {
         "facing": facing, "has_book": "true", "powered": "false",
     }, {
         "id": "minecraft:lectern",
         "Page": 0,
-        "Book": written_book(title, page),
+        "Book": written_book(title, pages),
     })
 
 
@@ -487,14 +517,16 @@ def shelf(facing, occupied):
     return block("minecraft:chiseled_bookshelf", props, nbt)
 
 
-def shulker_entity(x, y, z, yaw, health):
+def shulker_entity(x, y, z, yaw, slot):
+    """Guard shulker. Health is set by the plugin when it arms the guard."""
     return {
         "blockPos": Lst("int", [x, y, z]),
         "pos": Lst("double", [x + 0.5, float(y), z + 0.5]),
         "nbt": {
             "id": "minecraft:shulker",
             "PersistenceRequired": Byte(1),
-            "Health": Float(health),
+            "Health": Float(30.0),
+            "BukkitValues": {"violetarchive:guard_slot": Byte(slot)},
             "Color": Byte(10),
             "AttachFace": Byte(0),
             "Peek": Byte(0),
@@ -595,6 +627,29 @@ def floor_mix(x, z):
     if (x * 2 + z) % 4 == 0:
         return CRACKED
     return STONE
+
+
+# Lectern books: in-world hints, not a manual. Short pages (a written book
+# page holds about 14 short lines).
+LORE_BOOKS = (
+    (18, 6, "south", "The Ledger", [
+        "The library lent its books to the crews of the end ships. Each crew signed the ledger and brought the volume home.",
+        "When the ink ran out, the binders went to the violet groves. They came back with shards that still rang when struck.",
+        "Two singing shards, a plain book, and something for the road: a golden carrot for the hungry, a pearl for the restless.",
+    ]),
+    (18, 8, "north", "The Vault", [
+        "After the roof fell we sealed the vault with amethyst. No pick moves it. No blast cracks it. No hopper drinks from it.",
+        "A seal yields only to its own key. The key sings near its lock, softly, and higher the closer it is carried.",
+        "We gave the key to the watcher. Even if it falls past the edge of the world, it finds its way back to its seal.",
+        "Inside lies the blade that answers a blow. Raise it as the blow lands, not before.",
+    ]),
+    (10, 7, "east", "The Watcher", [
+        "The watcher in the yard was told to keep the vault, and it has. It does not fly. It throws the stones of the yard.",
+        "A stone that rises and shakes is about to be thrown. Strike it while it hangs in the air and it falls apart.",
+        "When the ground starts to hum under you, leave the red ring. After the slam the shell gapes, open and slow.",
+        "That is the moment.",
+    ]),
+)
 
 
 def build_library() -> Grid:
@@ -724,16 +779,8 @@ def build_library() -> Grid:
     grid.put(14, 1, 10, chest("north", "tools"))
     grid.air(14, 2, 10)
 
-    books = (
-        (18, 6, "south", "The Ledger",
-         "The library once lent enchanted books to the crews of end ships. They signed the ledger, took a volume for the voyage, and returned it when the ship came home."),
-        (18, 8, "north", "The Vault",
-         "The vault was locked after the roof fell. The key was not left on the desk. What remains inside is the blade and whatever the shelves still remember."),
-        (10, 7, "east", "The Watcher",
-         "The watcher outside was left to keep the blade. It was told to stay in the yard, and it has."),
-    )
-    for x, z, facing, title, page in books:
-        grid.put(x, 3, z, lectern(facing, title, page))
+    for x, z, facing, title, pages in LORE_BOOKS:
+        grid.put(x, 3, z, lectern(facing, title, pages))
     grid.put(18, 4, 6, candle())
     grid.put(8, 3, 1, STONE)
     grid.put(8, 4, 1, candle())
@@ -773,7 +820,7 @@ def build_library() -> Grid:
     for x in range(22, 27):
         for y in range(3, 6):
             grid.air(x, y, 7)
-    grid.entities.append(shulker_entity(26, 3, 7, 90.0, 45.0))
+    grid.entities.append(shulker_entity(26, 3, 7, 90.0, 1))
     return grid
 
 
@@ -833,7 +880,7 @@ def build_tower() -> Grid:
     grid.put(4, 15, 4, pillar("y"))
     grid.put(4, 16, 4, pillar("y"))
     grid.put(4, 17, 4, block("minecraft:end_rod", {"facing": "up"}))
-    grid.entities.append(shulker_entity(5, 15, 5, 180.0, 30.0))
+    grid.entities.append(shulker_entity(5, 15, 5, 180.0, 2))
     return grid
 
 
@@ -895,11 +942,24 @@ def assert_library(path: Path) -> None:
     lecterns = [pos for pos, (state, _) in blocks.items() if state["id"] == "minecraft:lectern"]
     if len(lecterns) != 3:
         raise SystemExit(f"lecterns {len(lecterns)}")
+    vault = blocks[(2, 2, 11)][1]
+    if vault.get("PublicBukkitValues", {}).get("violetarchive:seal_slot") != 1:
+        raise SystemExit("vault chest has no seal marker")
+    marked = [pos for pos, (state, nbt) in blocks.items() if nbt and "PublicBukkitValues" in nbt]
+    if marked != [(2, 2, 11)]:
+        raise SystemExit(f"seal markers {marked}")
+    for pos, (state, nbt) in blocks.items():
+        if state["id"] == "minecraft:lectern":
+            pages = nbt["Book"]["components"]["minecraft:written_book_content"]["pages"]
+            if not 2 <= len(pages) <= 5 or any(len(page) > 200 for page in pages):
+                raise SystemExit(f"lectern {pos} pages")
     if len(root["entities"]) != 1:
         raise SystemExit("library shulker count")
     entity = root["entities"][0]
     if entity["nbt"]["id"] != "minecraft:shulker" or entity["blockPos"] != [26, 3, 7]:
         raise SystemExit("library shulker pose")
+    if entity["nbt"]["BukkitValues"]["violetarchive:guard_slot"] != 1:
+        raise SystemExit("library shulker marker")
     roof = [pos for pos, (state, _) in blocks.items() if state["id"] == "minecraft:purpur_stairs" and pos[0] < 8]
     if roof:
         raise SystemExit("roof continues into the ruined third")
@@ -926,6 +986,10 @@ def assert_tower(path: Path) -> None:
         raise SystemExit("tower lanterns")
     if len(root["entities"]) != 1 or root["entities"][0]["blockPos"] != [5, 15, 5]:
         raise SystemExit("tower sentry")
+    if root["entities"][0]["nbt"]["BukkitValues"]["violetarchive:guard_slot"] != 2:
+        raise SystemExit("tower sentry marker")
+    if blocks[(5, 14, 3)][1]["PublicBukkitValues"]["violetarchive:seal_slot"] != 2:
+        raise SystemExit("tower chest marker")
     plinth = blocks[(4, 0, 4)][0]["id"]
     if plinth != "minecraft:end_stone_bricks":
         raise SystemExit("tower plinth")
