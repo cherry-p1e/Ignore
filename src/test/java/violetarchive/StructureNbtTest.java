@@ -65,13 +65,45 @@ class StructureNbtTest {
             assertEquals("minecraft:air", blocks.get(List.of(x, 3, 7)).id());
             assertEquals("minecraft:air", blocks.get(List.of(x, 4, 7)).id());
         }
-        long lecterns = blocks.values().stream().filter(block -> "minecraft:lectern".equals(block.id())).count();
-        assertEquals(3, lecterns);
+        List<Block> lecterns = blocks.values().stream().filter(block -> "minecraft:lectern".equals(block.id())).toList();
+        assertEquals(3, lecterns.size());
+        Set<String> titles = new HashSet<>();
+        StringBuilder lore = new StringBuilder();
+        for (Block lectern : lecterns) {
+            Map<String, Object> book = NbtStructures.compound(lectern.nbt().get("Book"));
+            Map<String, Object> content = NbtStructures.compound(NbtStructures.compound(book.get("components"))
+                    .get("minecraft:written_book_content"));
+            titles.add((String) content.get("title"));
+            List<Object> pages = NbtStructures.list(content.get("pages"));
+            assertTrue(pages.size() >= 2 && pages.size() <= 5, "pages of " + content.get("title"));
+            for (Object page : pages) {
+                assertTrue(((String) page).length() <= 200, "page too long: " + page);
+                lore.append(page).append(' ');
+            }
+        }
+        assertEquals(Set.of("The Ledger", "The Vault", "The Watcher"), titles);
+        String text = lore.toString();
+        for (String hint : List.of("violet groves", "its own key", "sings", "Strike it while it hangs",
+                "gapes", "answers a blow")) {
+            assertTrue(text.contains(hint), hint);
+        }
+        // Only the vault chest carries the seal marker the plugin arms.
+        for (var entry : blocks.entrySet()) {
+            Object values = entry.getValue().nbt().get("PublicBukkitValues");
+            if (entry.getKey().equals(List.of(2, 2, 11))) {
+                assertEquals(1, ((Number) NbtStructures.compound(values).get("violetarchive:seal_slot")).intValue());
+            } else {
+                assertEquals(null, values, "marker on " + entry.getKey());
+            }
+        }
         List<Object> entities = NbtStructures.list(root.get("entities"));
         assertEquals(1, entities.size());
         Map<String, Object> entity = NbtStructures.compound(entities.get(0));
         assertEquals(List.of(26, 3, 7), ints(entity.get("blockPos")));
-        assertEquals("minecraft:shulker", NbtStructures.compound(entity.get("nbt")).get("id"));
+        Map<String, Object> shulker = NbtStructures.compound(entity.get("nbt"));
+        assertEquals("minecraft:shulker", shulker.get("id"));
+        assertEquals(1, ((Number) NbtStructures.compound(shulker.get("BukkitValues"))
+                .get("violetarchive:guard_slot")).intValue());
         assertTrue(blocks.keySet().stream().noneMatch(pos ->
                 pos.get(0) < 8 && "minecraft:purpur_stairs".equals(blocks.get(pos).id())));
     }
@@ -90,6 +122,11 @@ class StructureNbtTest {
         List<Object> entities = NbtStructures.list(root.get("entities"));
         assertEquals(1, entities.size());
         assertEquals(List.of(5, 15, 5), ints(NbtStructures.compound(entities.get(0)).get("blockPos")));
+        Map<String, Object> sentry = NbtStructures.compound(NbtStructures.compound(entities.get(0)).get("nbt"));
+        assertEquals(2, ((Number) NbtStructures.compound(sentry.get("BukkitValues"))
+                .get("violetarchive:guard_slot")).intValue());
+        assertEquals(2, ((Number) NbtStructures.compound(blocks.get(List.of(5, 14, 3)).nbt().get("PublicBukkitValues"))
+                .get("violetarchive:seal_slot")).intValue());
         assertFalse(blocks.values().stream().anyMatch(block -> block.id().contains("netherrack")));
     }
 

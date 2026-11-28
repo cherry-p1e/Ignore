@@ -1,2 +1,24 @@
 anima:
   follow-distance: 4.5
+structure:
+  # Max health of the library guard (Purpur Watcher) and the tower guard (Archive Sentry).
+  watcher-health: 80
+  sentry-health: 40
+  # Resonant Shards dropped on death (watcher: random between min and max).
+  watcher-shards-min: 2
+  watcher-shards-max: 3
+  sentry-shards: 1
+  # The vault always holds one archive book; relative weights.
+  vault-book-weights:
+    ration: 40
+    anima: 40
+    vindicta: 20
+  # Chance (0..1) of a Vindicta book in the tower chest.
+  tower-vindicta-chance: 0.25
+  # Chance (0..1) of a Ration or Anima book in vanilla End City treasure.
+  end-city-book-chance: 0.06
+  # A sealed chest shimmers while a player is this close (blocks).
+  seal-glow-range: 8
+  # A held key chimes within this many blocks of its seal, every key-song-interval ticks.
+  key-song-range: 48
+  key-song-interval: 40
