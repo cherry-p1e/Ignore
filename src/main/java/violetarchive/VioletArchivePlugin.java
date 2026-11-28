@@ -5,6 +5,7 @@ import java.util.List;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
 import violetarchive.boss.WatcherModule;
+import violetarchive.bound.BoundModule;
 import violetarchive.core.ArchiveModule;
 import violetarchive.core.Settings;
 import violetarchive.core.Transients;
@@ -25,6 +26,7 @@ public final class VioletArchivePlugin extends JavaPlugin {
             new ItemModule(),
             new StructureModule(),
             new WatcherModule(),
+            new BoundModule(),
             new WorldModule());
     private Translations translations;
     private Settings settings;

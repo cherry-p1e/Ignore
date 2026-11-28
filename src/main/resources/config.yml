@@ -179,3 +179,118 @@ world:
     exposed-ticks: 40
     exposed-multiplier: 1.5        # also applies while staggered
     teleport-radius: 10            # from home
+
+# The Bound: Archive Custodian (Zombie) and Archive Scribe (Evoker) dressed from
+# the spawn contract (PDC violetarchive:enemy), and the Scribe's Pages.
+# Ticks: 20 = 1 s. Distances in blocks. Wind-ups are clamped to the fairness floors.
+bound:
+  leash-radius: 16               # never strays further from violetarchive:home
+  reset-radius: 32               # no player this close ...
+  reset-seconds: 30              # ... for this long: health refills slowly, rage ends
+  reset-heal-per-second: 2
+  aggro-range: 16                # notices a player in sight this close
+  drop-range: 24                 # forgets a target further than this
+  melee-tokens: 2                # Custodians + Pages attacking one player at once
+  telegraph-gap-ticks: 10        # between two wind-ups on one player (>= 10)
+  custodian:
+    health: 40
+    scale: 1.1
+    knockback-resistance: 0.3
+    chase-speed: 1.0
+    guard-arc: 100               # degrees of the front blocked by the shield
+    guard-poise: 5               # poise lost per blocked hit (an axe deals full poise)
+    poise: 70
+    poise-regen-delay: 80
+    poise-regen: 1
+    stagger-ticks: 50
+    stagger-multiplier: 1.5
+    rage-fraction: 0.4
+    rage-scale-bonus: 0.1
+    winded-ticks: 40             # after the rage combo
+    circle-min: 4                # circles at this distance without a token
+    circle-max: 6
+    escort-distance: 2           # with a Scribe of its group: stands this far from it toward the player
+    escort-range: 16
+    aegis-knockback: 0.9         # the Aegis item's push on a blocked melee attacker
+    bash:
+      windup-ticks: 12
+      lock-ticks: 5
+      recovery-ticks: 15
+      damage: 4
+      knockback: 0.8
+      reach: 2.5
+      width: 1.2
+    sweep:
+      windup-ticks: 18
+      lock-ticks: 6
+      recovery-ticks: 20
+      damage: 5
+      radius: 3
+      arc: 120
+    cleave:
+      windup-ticks: 24
+      lock-ticks: 6
+      recovery-ticks: 35
+      combo-windup-ticks: 16     # the second cleave in rage
+      damage: 8                  # unblockable, knocks a raised shield down
+      length: 3.5
+      width: 1
+    loot:
+      nuggets-min: 3
+      nuggets-max: 6
+      ingot-chance: 0.3
+      shard-chance: 0.3
+      aegis-chance: 0.08
+  scribe:
+    health: 24
+    poise: 25
+    poise-regen-delay: 80
+    poise-regen: 0.5
+    stagger-ticks: 60
+    stagger-multiplier: 1.5
+    keep-min: 8
+    keep-max: 12
+    max-retreat: 2               # blocks it backs off before it stands its ground
+    move-speed: 0.9
+    rest-ticks: 20               # between two spells
+    ink-bolt:
+      windup-ticks: 16
+      lock-ticks: 6
+      window-ticks: 20
+      damage: 4                  # blockable
+      speed: 0.35
+      turn-degrees: 4            # per tick
+      slowness-ticks: 40
+      life-ticks: 100
+      reflect-speed: 0.5
+      reflect-damage: 4
+    binding:
+      channel-ticks: 40
+      exhausted-ticks: 40
+      damage: 5                  # unblockable
+      slowness-ticks: 30         # Slowness IV
+      range: 16
+      cooldown-ticks: 200
+    summon:
+      windup-ticks: 30
+      window-ticks: 30
+      min: 2
+      max: 3
+      max-alive: 3
+      cooldown-ticks: 400
+    loot:
+      book-chance: 0.15
+      shard-chance: 0.5
+  page:
+    health: 4
+    damage: 2                    # blockable
+    windup-ticks: 12
+    lock-ticks: 5
+    dash-ticks: 6
+    dash-speed: 0.6
+    recovery-ticks: 15
+    life-ticks: 600
+    hover-radius: 3
+    hover-speed: 0.3
+    attack-range: 4
+    stagger-ticks: 20

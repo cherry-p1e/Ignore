@@ -13,8 +13,8 @@ import org.bukkit.entity.Shulker;
 import org.bukkit.entity.ShulkerBullet;
 import org.bukkit.persistence.PersistentDataType;
 import violetarchive.combat.Poise;
+import violetarchive.combat.TokenCoordinator;
 import violetarchive.fx.Signals;
-import violetarchive.world.TokenCoordinator;
 import violetarchive.world.WorldKeys;
 
 /**

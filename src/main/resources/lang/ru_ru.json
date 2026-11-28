@@ -7,5 +7,10 @@
   "item.violetarchive.resonant_shard": "Резонирующий осколок",
   "item.violetarchive.resonant_shard.lore": "В нём всё ещё звенит песнь архивариусов.",
   "entity.violetarchive.purpur_watcher": "Пурпурный Смотритель",
-  "entity.violetarchive.shardling": "Осколыш"
+  "entity.violetarchive.shardling": "Осколыш",
+  "entity.violetarchive.archive_custodian": "Хранитель архива",
+  "entity.violetarchive.archive_scribe": "Писец архива",
+  "entity.violetarchive.page": "Страница",
+  "item.violetarchive.custodians_aegis": "Эгида Хранителя",
+  "item.violetarchive.custodians_aegis.lore": "С ней Хранители держали двери архива, отбрасывая всякого, кто бил в неё."
 }

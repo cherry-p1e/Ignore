@@ -1,4 +1,4 @@
-package violetarchive.world;
+package violetarchive.combat;
 
 import java.util.HashMap;
 import java.util.HashSet;

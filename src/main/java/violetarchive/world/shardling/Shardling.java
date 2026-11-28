@@ -21,8 +21,8 @@ import org.joml.AxisAngle4f;
 import org.joml.Vector3f;
 import violetarchive.combat.CombatDamage;
 import violetarchive.combat.Poise;
+import violetarchive.combat.TokenCoordinator;
 import violetarchive.fx.Signals;
-import violetarchive.world.TokenCoordinator;
 
 /**
  * One live Shardling: an Endermite whose vanilla movement and look goals are

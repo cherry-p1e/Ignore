@@ -41,8 +41,8 @@ import org.bukkit.scheduler.BukkitTask;
 import violetarchive.Keys;
 import violetarchive.combat.Poise;
 import violetarchive.combat.StaggerHub;
+import violetarchive.combat.TokenCoordinator;
 import violetarchive.fx.Signals;
-import violetarchive.world.TokenCoordinator;
 import violetarchive.world.WorldKeys;
 
 /**
