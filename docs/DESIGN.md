@@ -142,3 +142,98 @@ Sealed chest: cannot be mined (refuse fx), blast-proof, hoppers cannot pull from
 it, faint amethyst particles while a player is near. Matching key in either hand
 opens it once: seal shatters (sound + shards), lock and `lock_id` removed, key
 consumed. Wrong key / no key keeps the vanilla "locked" denial.
+
+---
+
+# 2.1 — enemies and buildings rebuilt around the combat rules
+
+## Faction: the Bound
+
+The archivists bound servants to their buildings. All Bound share the signal
+glossary, the attack-token coordinator (`combat.TokenCoordinator`, moved from
+`world/`) and the rule "first meet a new type alone, then in a pair, then mixed".
+
+| Enemy | Archetype | Where | Base mob |
+|---|---|---|---|
+| Purpur Watcher | boss, telekinetic turret | library courtyard (arena) | Shulker |
+| Archive Custodian | heavy knight / shield-bearer | tower floor 1 (alone), library hall (pair) | Zombie |
+| Archive Scribe | caster / summoner, priority target | library hall (behind the Custodians), tower floor 3 | Evoker (vanilla spells removed) |
+| Page | swarm minion, dies with its Scribe | summoned | Vex (invisible) + paper ItemDisplay |
+| Archive Sentry | sniper elite | tower roof | Shulker |
+| Shardling | swarm ambusher | amethyst forest | Endermite |
+
+### Spawn contract
+
+Buildings carry their Bound as template entities with
+`BukkitValues {"violetarchive:enemy": "<id>"}` (`custodian`, `scribe`) and
+`PersistenceRequired`. The enemy module "dresses" any mob carrying that key
+(equipment, attributes, brain) on `EntitiesLoadEvent` / `EntityAddToWorldEvent`
+and marks it `violetarchive:dressed`. Brains are not saved, so a reload re-installs
+them. Bound never despawn and never wander more than 16 blocks from their
+`violetarchive:home` (set on first dress if missing).
+
+### Enemy card: Archive Custodian (heavy, shield-bearer)
+
+```
+Base: Zombie, SCALE 1.1, 40 HP, armour = violet-dyed leather with amethyst trims,
+      purple-banner shield (off hand), iron axe. Name "Archive Custodian".
+Look/weakness: the shield covers only its front; the axe sticks in the floor after a cleave.
+Question: can you get around a defence, and are you patient?
+Answers: skill: flank, wait for the cleave and punish; preparation: axe (poise),
+         Watcher's Blade parry, Knockback.
+Guard: while not attacking, hits from the front 100° are blocked (clang + crit sparks,
+       no damage, poise -5); axe hits on the guard deal full poise.
+| Attack | Shape | Telegraph | Dmg | Shield? | Window | Safe |
+| Shield Bash | 1.5-block lunge | 12t: shield up, white dust, click | 4 + knockback | yes | 15t | step aside |
+| Sweep | 120° arc r=3 (answer to circling) | 18t: axe drawn back, white dust, click | 5 | yes | 20t | step back |
+| Overhead Cleave | line 3.5 long, 1 wide, facing locked 6t before | 24t: shield lowered, red dust at the axe, low hum | 8, breaks shields | no | 35t axe stuck (block dust) | step sideways |
+Super armour during the Cleave wind-up (no knockback). Poise 70, regen after 80t.
+Stagger 50t: guard down, x1.5 damage.
+Rage at 40% HP: roar, soul-fire particles at the head, SCALE +0.1; Cleave becomes a
+two-hit combo (second cleave has its own 16t wind-up, branch shown by the shield staying low);
+after the combo 40t "winded" window (heavy breath particles).
+Group: melee token; with a Scribe it stays between player and Scribe.
+Loot: iron nuggets/ingot, 30% Resonant Shard, 8% Custodian's Aegis (shield that knocks
+      attackers back on a block; lore tells how the Custodians held the doors).
+```
+
+### Enemy card: Archive Scribe (caster, summoner)
+
+```
+Base: Evoker with vanilla spell/attack goals removed, 24 HP, holds a book.
+Keeps 8-12 blocks away; retreats at most 2 steps, then fights helplessly up close.
+Question: can you see who matters and push through to it?
+Answers: skill: rush it past the Custodians, break line of sight, hit Ink Bolts back;
+         preparation: bow, Watcher's Blade parry.
+| Ink Bolt | slow orb (0.35 b/t, turns ≤4°/tick), purple trail | 16t: book glows, purple dust at the hand, high ring | 4 + Slowness I 40t | yes | 20t | strafe / cover |
+| Binding Script | ticking threat on one player | 40t channel: purple line to the target, rising tone; any hit on the Scribe or broken line of sight interrupts | 5 + Slowness IV 30t, unblockable | no | 40t (exhausted) | break LOS / hit it |
+| Summon Pages | 2-3 Pages, max 3 alive | 30t: pages swirl around it, book page-turn sounds | — | — | 30t | kill the Scribe |
+Ink Bolt can be reflected by hitting it (or a parry): it flies back and staggers the Scribe.
+Poise 25. Stagger 60t. Death dissolves its Pages. Ranged token: 1 projectile per player.
+Loot: book & quill or enchanted book 15%, 50% Resonant Shard.
+Page: Vex, invisible, paper ItemDisplay passenger, 4 HP, 2 dmg touch with 12t white
+      telegraph (it stops and flutters), uses melee tokens.
+```
+
+## Buildings 2.1
+
+### Library (rebuilt, ~45 x 16 x 33)
+
+Entrance → **courtyard arena** → **reading hall** → **vault**.
+- Courtyard: flat 23x23 floor (end stone bricks / purpur), the Watcher on a raised
+  dais in the centre, 4 cover pillars (2x2, 4 high, plain liftable blocks — the
+  Watcher can throw your cover), low broken walls, end-rod and lantern light (no
+  dark spots), scars of thrown stones (cracked bricks, scattered amethyst) as the
+  lair hint. Ceiling none.
+- Reading hall: bookshelves, chiseled bookshelves, the three lore lecterns, side
+  alcoves with the themed loot chests; two Custodians at the vault door and a Scribe
+  on a gallery behind them (template entities, spawn contract above).
+- Vault: small room, the sealed vault chest; door opens from the hall.
+- West wing ruined (cobwebs, cracked stone, cherry tree), kept from 2.0.
+
+### Tower (rebuilt, ~13 x 28 x 13)
+
+Spiral stair around a core; each floor is an encounter that teaches one thing:
+floor 1: one Custodian (alone); floor 2: library floor with a themed loot chest;
+floor 3: a Scribe with a Custodian; roof: the Sentry with 3-4 waist-high merlons as
+cover, the sealed chest under a small canopy. Lit throughout.
