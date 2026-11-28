@@ -1,2 +1,53 @@
 anima:
   follow-distance: 4.5
+
+# Outer islands: amethyst forest, Shardlings, Archive Sentry. Ticks: 20 = 1 s.
+world:
+  forest:
+    cluster-shard-chance: 1.0      # amethyst cluster -> 1 Resonant Shard
+    large-bud-shard-chance: 0.35   # large amethyst bud -> 1 shard
+    fortune-extra-chance: 0.33     # per Fortune level: +1 shard
+    max-fortune: 3
+  shardling:
+    wake-chance: 0.20              # breaking a cluster / budding amethyst in the forest
+    wake-cooldown-ticks: 600       # per player
+    wake-radius: 6                 # crystals that hum and spawn Shardlings
+    hum-ticks: 20                  # the tell before they emerge
+    min-count: 2
+    max-count: 4
+    health: 6
+    damage: 2                      # lunge, blockable
+    windup-ticks: 12               # crouch (>= 12)
+    lock-ticks: 5                  # aim locks this long before the dash (>= 5)
+    active-ticks: 6                # contact window of the dash
+    recovery-ticks: 20             # punish window (>= 15)
+    lunge-range: 3.5
+    lunge-speed: 0.55
+    chase-speed: 1.2
+    circle-min: 3                  # Shardlings without a token circle at 3-5 blocks
+    circle-max: 5
+    max-lunging: 2                 # attack tokens per player
+    telegraph-gap-ticks: 10        # between two Shardlings' wind-ups on one player
+    poise: 12
+    poise-regen-delay: 60
+    poise-regen: 0.5
+    stagger-ticks: 20
+    shard-drop-chance: 0.5
+    leash-radius: 48               # removed when no player is this close ...
+    leash-seconds: 60              # ... for this long
+  sentry:
+    range: 16
+    telegraph-ticks: 20            # shell opens, aim line, ring + rising chime (>= 20)
+    lock-ticks: 6                  # aim line freezes this long before the shot
+    window-ticks: 30               # shell stays open after the shot
+    cooldown-ticks: 20             # shut before the next telegraph
+    levitation-ticks: 60           # a bolt hit levitates this long (vanilla: 200)
+    poise: 60
+    poise-regen-delay: 80
+    poise-regen: 1
+    stagger-ticks: 60
+    reflect-poise: 40
+    reflect-damage: 4
+    exposed-ticks: 40
+    exposed-multiplier: 1.5        # also applies while staggered
+    teleport-radius: 10            # from home

@@ -1,0 +1,85 @@
+## Outer islands (world module)
+
+Package `violetarchive.world` (`forest/`, `shardling/`, `sentry/`). Config: `world.forest`, `world.shardling`, `world.sentry` in `config.yml`. Ticks: 20 = 1 s.
+
+### Amethyst forest
+
+Past 1024 blocks from the origin, one 200-block cell in five (deterministic `ForestNoise`, seed based) is amethyst forest. While a chunk generates, the populator:
+
+- skips the chunk if an End city stands in it or its buffer. The check samples every third column, finds its top with a 4-block stride and looks only at the 8 blocks under the top for purpur blocks/pillars/stairs/slabs, magenta stained glass or end stone bricks;
+- paints the whole chunk (void and chorus columns included) with `violetarchive:amethyst_forest`, one write per 4x4x4 biome cell;
+- covers top end stone in a calcite/amethyst checkerboard and grows 2-4 calcite trees with amethyst canopy, buds, budding amethyst and end rods.
+
+It runs on world-generation threads and only touches the `LimitedRegion`. Chunks that are already saved are never changed.
+
+### Resonant Shards
+
+Breaking a crystal in the forest biome (the block's own biome is read from the biome registry) in survival or adventure:
+
+| Block | Shard chance | Fortune | Silk Touch |
+|---|---|---|---|
+| amethyst cluster | `cluster-shard-chance` 1.0 | each level: +1 with `fortune-extra-chance` 0.33 (up to `max-fortune` 3) | no shard |
+| large amethyst bud | `large-bud-shard-chance` 0.35 | same | no shard |
+
+The shard drops next to the vanilla drops with an amethyst chime and end-rod sparkle. The listener is `BlockBreakEvent` at MONITOR with `ignoreCancelled`, and it respects `isDropItems()`. Nothing drops in creative.
+
+### Shardling (swarm, forest)
+
+Breaking a cluster or a budding amethyst in the forest has a `wake-chance` (0.20) to wake the grove, with a per-player `wake-cooldown-ticks` (600). First, crystals within `wake-radius` (6) hum with the amethyst resonate sound and purple dust for `hum-ticks` (20), and the pitch rises. Then `min-count`..`max-count` (2-4) Shardlings climb out beside those crystals and target the player.
+
+```
+Base: Endermite, vanilla MOVE/LOOK goals replaced by a MobGoals brain; an amethyst-cluster
+      BlockDisplay rides on its back (transient). PDC violetarchive:shardling. 6 HP. Never saved.
+| Lunge | dash along the locked line | 12t crouch: stops, crystal squashes and glows white, click; white dust + crit every 3t; aim locks 5t before (second click) | 2, blockable (CombatDamage.hit) | yes | 20t recovery, stands still | sidestep / block |
+Active window: 6t of dash at lunge-speed 0.55, first contact only.
+Tokens: at most 2 Shardlings lunge at one player; 10t minimum between two wind-ups on one player.
+        The others circle at 3-5 blocks (each has its own radius), or close in when a token is free.
+Poise 12 (sword hit breaks it); stagger 20t; StaggerHub-registered (a parry staggers it).
+Weakness: any axe hit shatters it (amethyst break sound + shards).
+Loot: Resonant Shard with shard-drop-chance 0.5.
+Leash: removed when no player is within 48 blocks for 60 s; also gone on chunk unload, restart, disable.
+```
+
+### Archive Sentry (elite, tower roof)
+
+A shulker with `violetarchive:sentry` (set by the structure module). Home is `violetarchive:home` INTEGER_ARRAY `[x,y,z]`; if it is missing, the world module stores the current block. Other shulkers (End cities) stay vanilla.
+
+```
+Vanilla SHULKER_ATTACK and SHULKER_PEEK goals are removed and any vanilla sentry bullet launch is
+cancelled (it only asks for the next telegraph). The brain runs on a shared 1-tick timer.
+IDLE: shell shut (vanilla +20 armour, arrows bounce).
+| Bolt | one homing shulker bullet (vanilla speed), max 1 in the air per sentry, 1 per player from all sentries |
+  20t telegraph: shell opens, high amethyst ring, purple aim line every 2t, rising chime every 4t;
+  the aim line freezes 6t before release; no line of sight at release = the shot fizzles (smoke) |
+  vanilla bullet damage + Levitation shortened to 60t | shield blocks | 30t window, shell open | cover |
+Reflect: hitting the bolt (melee via PrePlayerAttackEntityEvent, or any player-caused damage) sends a new
+  bullet back at the sentry (shooter = player, PDC violetarchive:reflected). When it lands: 4 damage,
+  40 poise, shell forced open for EXPOSED 40t (x1.5 damage).
+Poise 60, regen after 80t at 1/t; normal hits use Poise.poiseDamageFor. Stagger 60t: shell open, x1.5.
+Teleports (EntityTeleportEvent) further than 10 blocks from home are cancelled.
+Registered in StaggerHub (parry = guaranteed stagger). No boss bar.
+```
+
+Cross-module API: `WorldModule.reflect(ShulkerBullet, LivingEntity)` turns a sentry bolt back, for a parry.
+
+### Config keys
+
+`world.forest`: `cluster-shard-chance`, `large-bud-shard-chance`, `fortune-extra-chance`, `max-fortune`.
+`world.shardling`: `wake-chance`, `wake-cooldown-ticks`, `wake-radius`, `hum-ticks`, `min-count`, `max-count`, `health`, `damage`, `windup-ticks` (>= 12), `lock-ticks` (>= 5), `active-ticks`, `recovery-ticks` (>= 15), `lunge-range`, `lunge-speed`, `chase-speed`, `circle-min`, `circle-max`, `max-lunging`, `telegraph-gap-ticks` (>= 10), `poise`, `poise-regen-delay`, `poise-regen`, `stagger-ticks`, `shard-drop-chance`, `leash-radius`, `leash-seconds`.
+`world.sentry`: `range`, `telegraph-ticks` (>= 20), `lock-ticks` (>= 5), `window-ticks`, `cooldown-ticks`, `levitation-ticks`, `poise`, `poise-regen-delay`, `poise-regen`, `stagger-ticks`, `reflect-poise`, `reflect-damage`, `exposed-ticks`, `exposed-multiplier`, `teleport-radius`.
+A value that is out of range logs a warning and the default is used.
+
+Lang: `entity.violetarchive.shardling` (the Shardling's hidden name, used in death messages).
+
+### Debug: `/violetarchive world ...` (permission `violetarchive.debug`)
+
+| Subcommand | Purpose |
+|---|---|
+| `locate forest` | Nearest forest chunk (deterministic, no chunk loading). |
+| `tp forest` | Player: loads candidate forest chunks async and teleports onto the first with ground. |
+| `spawn shardling [n]` | Player: n Shardlings 3 blocks ahead, targeting you. Console: on a small end-stone pad at 7014 120 8 in the End. |
+| `spawn sentry` | Player: an Archive Sentry 3 blocks ahead (no lock id/key). Console: on the test pad. |
+| `wake` | Player: wake the grove at the looked-at block (no chance roll, no cooldown). |
+| `inspect` | Nearest Shardling or Sentry: state, HP, poise, tokens, target, bullet, home. |
+| `selftest` | Console-safe. Builds a pad at x=7014 in the End and paints it forest. Tests shard drop, Silk Touch and Fortune, forest-chunk painting, Shardling spawn, passenger, brain, parry, shatter and despawn. Steps the sentry with a simulated clock to test vanilla-bullet cancel, the 20t telegraph, one bolt, reflect, poise, exposed damage, stagger, the teleport clamp and that ordinary shulkers stay vanilla. Then restores blocks and biomes, checks for orphan transients, and starts a short live phase. |
+| `selftest-report` | Results of the live phase, which runs a few seconds on real ticks (the sentry fires on its own), then final cleanup checks. |

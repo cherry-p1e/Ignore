@@ -1,4 +1,4 @@
-package violetarchive.world;
+package violetarchive.world.forest;
 
 /**
  * Pure forest decision. One lattice cell is 200 blocks across, so nearby
