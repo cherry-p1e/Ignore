@@ -8,7 +8,16 @@ Past 1024 blocks from the origin, one 200-block cell in five (deterministic `For
 
 - skips the chunk if an End city stands in it or its buffer. The check samples every third column, finds its top with a 4-block stride and looks only at the 8 blocks under the top for purpur blocks/pillars/stairs/slabs, magenta stained glass or end stone bricks;
 - paints the whole chunk (void and chorus columns included) with `violetarchive:amethyst_forest`, one write per 4x4x4 biome cell;
-- covers top end stone in a calcite/amethyst checkerboard and grows 2-4 calcite trees with amethyst canopy, buds, budding amethyst and end rods.
+- covers top end stone with noise patches (`GroundCover`): mostly end stone, amethyst in the densest spots, a calcite rim around them that frays into scattered calcite specks (about 65 % end stone, 20 % calcite, 15 % amethyst). Columns under a crown that a neighbouring chunk already grew are looked through, so the ground under it is covered too;
+- grows trees (`ForestGrower`, pure geometry behind a small canvas over the `LimitedRegion`). About 3-9 per chunk, more where a 40-block density noise is high, so there are thick stands and clearings. A 36-block grove noise weights the species, so some groves are spire fields and others broad canopies:
+  - crystal spire: 9-14 high, a tapering cone (calcite with tuff at the base, amethyst with calcite veins in the middle, amethyst, budding amethyst and purple glass on top), sometimes leaning, an amethyst cluster on the tip, short diagonal shards with clusters jutting out and 1-3 small spires at its foot;
+  - broad tree: a calcite trunk (5-7, some tuff) with a calcite/smooth-basalt root flare, 2-4 diagonal branches and a lumpy, half-hollow crown at each branch end and on top: noise-eroded ellipsoids of amethyst with sparse purple glass, budding amethyst and crying obsidian, with buds hanging underneath;
+  - sapling: a short calcite stem with a tiny crown, or a crystal tuft (1-2 amethyst blocks with a cluster on top);
+  - dead tree: a bare tuff/calcite trunk with a smooth-basalt top and stubby branches;
+  - fallen trunk: a log of calcite, tuff and smooth basalt lying on the ground next to a broken stump, buds and clusters growing from its top;
+- scatters undergrowth on open ground: buds and clusters, a few knee-high crystal tufts and a rare end rod.
+
+Every crystal is placed against a solid block. Trees keep apart by species footprint, skip void edges and spots where a neighbouring chunk's tree already stands at head height, and leave walkable gaps. Each tree is planned in full first: if any block falls outside the region it is planned again smaller (80 %, 62 %), then as a sapling, otherwise skipped, so nothing is cut off at a region edge. Everything comes from the chunk's `Random` and the seed. `ForestPreview` (test scope) grows a 5x5-chunk island in memory and renders isometric PNGs to check the look without a server.
 
 It runs on world-generation threads and only touches the `LimitedRegion`. Chunks that are already saved are never changed.
 

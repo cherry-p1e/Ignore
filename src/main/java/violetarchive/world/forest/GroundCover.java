@@ -2,23 +2,37 @@ package violetarchive.world.forest;
 
 /**
  * Natural-looking forest floor: smooth value noise (two octaves) decides
- * patches instead of a rigid checkerboard. Most ground stays end stone, with
- * clumps of calcite and, in the densest spots, amethyst. Deterministic per
- * world seed and position, so neighbouring chunks join seamlessly.
+ * patches instead of a rigid checkerboard. Most ground stays end stone.
+ * Amethyst fills the densest spots, ringed by a thin calcite rim that frays
+ * into scattered calcite specks towards the end stone, so there are no large
+ * bright calcite fields. Deterministic per world seed and position, so
+ * neighbouring chunks join seamlessly.
  */
 public final class GroundCover {
     public enum Cover { END_STONE, CALCITE, AMETHYST }
+
+    /** Noise above this is amethyst. */
+    static final double AMETHYST = 0.68;
+    /** Solid calcite rim around amethyst. */
+    static final double RIM = 0.61;
+    /** Scattered calcite specks fade out below the rim down to here. */
+    static final double SPECKS = 0.52;
+    private static final long SPECK_SALT = 0x2545F4914F6CDD1DL;
 
     private GroundCover() {
     }
 
     public static Cover at(long seed, int x, int z) {
         double n = 0.65 * noise(seed, x / 7.0, z / 7.0) + 0.35 * noise(seed ^ 0x5DEECE66DL, x / 2.5, z / 2.5);
-        if (n > 0.72) {
+        if (n > AMETHYST) {
             return Cover.AMETHYST;
         }
-        if (n > 0.50) {
+        if (n > RIM) {
             return Cover.CALCITE;
+        }
+        if (n > SPECKS) {
+            double fray = (n - SPECKS) / (RIM - SPECKS);
+            return hash(seed ^ SPECK_SALT, x, z) < fray * 0.8 ? Cover.CALCITE : Cover.END_STONE;
         }
         return Cover.END_STONE;
     }
