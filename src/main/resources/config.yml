@@ -1,2 +1,40 @@
 anima:
   follow-distance: 4.5
+items:
+  blade:
+    # Seconds after raising the Watcher's Blade before it starts blocking (vanilla shield: 0.25).
+    block-delay-seconds: 0.25
+    # A hit that lands this many ticks or fewer after the blade was raised is a perfect parry.
+    parry-window-ticks: 6
+    # Ticks the blade cannot be raised again after a perfect parry.
+    parry-cooldown-ticks: 30
+    # Horizontal push given to an ordinary mob whose attack was parried.
+    parry-knockback: 0.6
+    # Extra poise damage a reflected shulker bullet deals to an archive enemy it hits.
+    reflect-poise: 40
+  ration:
+    # Ticks between two Ration checks for each carrier.
+    interval-ticks: 20
+    # Health fraction at or below which healing potions and golden apples may be used.
+    low-health-fraction: 0.4
+    # At or below this food level Ration eats the best food even if some of it is wasted.
+    starving-food-level: 6
+  anima:
+    # The box follows while the owner's eyes are within this many blocks of it.
+    follow-distance: 8
+    # The box stays put while its owner is this close.
+    min-distance: 2.5
+    # Ticks between two steps.
+    step-interval-ticks: 10
+    # Ticks between two "blocked path" signals from one box.
+    refuse-interval-ticks: 60
+  vindicta:
+    # Chance per hit that a Vindicta wearer fires a bullet back.
+    chance: 0.2
+    # Ticks between two Vindicta bullets from one wearer.
+    cooldown-ticks: 40
+    bullet-damage: 6
+    levitation-ticks: 60
+  books:
+    # Ticks a dropped archive book drifts upward.
+    float-ticks: 60

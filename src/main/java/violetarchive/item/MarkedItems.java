@@ -17,17 +17,22 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerAttemptPickupItemEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerLocaleChangeEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Renders marked item text for the player who holds it, and strips that text
- * when the item leaves their inventory.
+ * Renders item text (blade, key, Resonant Shard) for the player who holds
+ * it, and puts it back to its neutral form when the item leaves them: blade
+ * and key lose their name, a shard returns to its English text. Also merges
+ * shard stacks that only differed by language, and upgrades old blades.
  */
 public final class MarkedItems implements Listener {
     private final JavaPlugin plugin;
@@ -47,6 +52,22 @@ public final class MarkedItems implements Listener {
     @EventHandler
     public void onLocale(PlayerLocaleChangeEvent event) {
         queue(event.getPlayer());
+    }
+
+    /**
+     * Renders a shard on the ground for the picker just before vanilla merges
+     * it into their inventory, so it joins their existing stack. Only when it
+     * will be picked up whole; otherwise the rest stays neutral on the ground.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onAttemptPickup(PlayerAttemptPickupItemEvent event) {
+        if (event.getRemaining() > 0) {
+            return;
+        }
+        ItemStack stack = event.getItem().getItemStack();
+        if (ArchiveItems.isResonantShard(stack)) {
+            ArchiveItems.render(stack, event.getPlayer().locale(), translations);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -87,6 +108,11 @@ public final class MarkedItems implements Listener {
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onHeld(PlayerItemHeldEvent event) {
+        queue(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDrop(PlayerDropItemEvent event) {
         clearEntity(event.getItemDrop());
         queue(event.getPlayer());
@@ -100,15 +126,17 @@ public final class MarkedItems implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onMove(InventoryMoveItemEvent event) {
         ItemStack stack = event.getItem();
-        if (!ArchiveItems.isMarked(stack)) {
+        if (!ArchiveItems.isRendered(stack)) {
             return;
         }
         ItemStack copy = stack.clone();
-        ArchiveItems.clearDisplay(copy);
-        event.setItem(copy);
+        if (ArchiveItems.clearDisplay(copy)) {
+            event.setItem(copy);
+        }
     }
 
-    private void queue(Player player) {
+    /** Re-render one player's inventory next tick (at most one pending task per player). */
+    public void queue(Player player) {
         if (!queued.add(player.getUniqueId())) {
             return;
         }
@@ -120,12 +148,16 @@ public final class MarkedItems implements Listener {
         });
     }
 
-    private void refresh(Player player) {
+    /** Renders every marked item a player holds for their locale, now. */
+    public void refresh(Player player) {
         Locale locale = player.locale();
-        renderInventory(player.getInventory(), locale);
+        PlayerInventory inventory = player.getInventory();
+        boolean shards = renderInventory(inventory, locale);
+        if (shards) {
+            mergeShards(inventory);
+        }
         ItemStack cursor = player.getItemOnCursor();
-        if (ArchiveItems.isMarked(cursor)) {
-            ArchiveItems.render(cursor, locale, translations);
+        if (ArchiveItems.isRendered(cursor) && ArchiveItems.render(cursor, locale, translations)) {
             player.setItemOnCursor(cursor);
         }
         if (player.getOpenInventory().getType() == InventoryType.CRAFTING) {
@@ -133,14 +165,49 @@ public final class MarkedItems implements Listener {
         }
     }
 
-    private void renderInventory(Inventory inventory, Locale locale) {
+    /** Returns true if the inventory holds at least one Resonant Shard. */
+    private boolean renderInventory(Inventory inventory, Locale locale) {
+        boolean shards = false;
         for (int slot = 0; slot < inventory.getSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
-            if (!ArchiveItems.isMarked(stack)) {
+            if (!ArchiveItems.isRendered(stack)) {
                 continue;
             }
-            ArchiveItems.render(stack, locale, translations);
-            inventory.setItem(slot, stack);
+            shards |= ArchiveItems.isResonantShard(stack);
+            if (ArchiveItems.render(stack, locale, translations)) {
+                inventory.setItem(slot, stack);
+            }
+        }
+        return shards;
+    }
+
+    /**
+     * Folds shard stacks in the main inventory (slots 0-35) into the first
+     * matching stack with room. After a language change or a pickup that
+     * landed in a fresh slot, the player ends up with one stack again.
+     */
+    static void mergeShards(Inventory inventory) {
+        int size = Math.min(36, inventory.getSize());
+        for (int slot = 0; slot < size; slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (!ArchiveItems.isResonantShard(stack)) {
+                continue;
+            }
+            for (int earlier = 0; earlier < slot && stack.getAmount() > 0; earlier++) {
+                ItemStack target = inventory.getItem(earlier);
+                if (target == null || !target.isSimilar(stack)) {
+                    continue;
+                }
+                int room = target.getMaxStackSize() - target.getAmount();
+                if (room <= 0) {
+                    continue;
+                }
+                int moved = Math.min(room, stack.getAmount());
+                target.setAmount(target.getAmount() + moved);
+                inventory.setItem(earlier, target);
+                stack.setAmount(stack.getAmount() - moved);
+            }
+            inventory.setItem(slot, stack.getAmount() <= 0 ? null : stack);
         }
     }
 
@@ -151,24 +218,20 @@ public final class MarkedItems implements Listener {
         Bukkit.getScheduler().runTask(plugin, () -> clearMarked(inventory));
     }
 
-    private void clearMarked(Inventory inventory) {
+    private static void clearMarked(Inventory inventory) {
         for (int slot = 0; slot < inventory.getSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
-            if (!ArchiveItems.isMarked(stack)) {
-                continue;
+            if (ArchiveItems.isRendered(stack) && ArchiveItems.clearDisplay(stack)) {
+                inventory.setItem(slot, stack);
             }
-            ArchiveItems.clearDisplay(stack);
-            inventory.setItem(slot, stack);
         }
     }
 
     private static void clearEntity(Item item) {
         ItemStack stack = item.getItemStack();
-        if (!ArchiveItems.isMarked(stack)) {
-            return;
+        if (ArchiveItems.isRendered(stack) && ArchiveItems.clearDisplay(stack)) {
+            item.setItemStack(stack);
         }
-        ArchiveItems.clearDisplay(stack);
-        item.setItemStack(stack);
     }
 
     private static boolean isOwn(Inventory inventory, Player player) {

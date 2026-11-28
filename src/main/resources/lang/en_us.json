@@ -2,5 +2,8 @@
   "item.violetarchive.watchers_blade": "Watcher's Blade",
   "item.violetarchive.watchers_blade.lore": "Kept in the locked chest of the old library.",
   "item.violetarchive.archive_key": "Archive Key",
-  "item.violetarchive.archive_key.lore": "Opens one archive chest."
+  "item.violetarchive.archive_key.lore": "Opens one archive chest.",
+  "item.violetarchive.watchers_blade.hint": "It answers a blow that meets it as it rises.",
+  "item.violetarchive.resonant_shard": "Resonant Shard",
+  "item.violetarchive.resonant_shard.lore": "It still hums with the archivists' song."
 }

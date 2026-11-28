@@ -1,19 +1,18 @@
 package violetarchive.enchant;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.PotionContents;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import io.papermc.paper.block.TileStateInventoryHolder;
-import io.papermc.paper.datacomponent.DataComponentTypes;
-import io.papermc.paper.datacomponent.item.PotionContents;
-import io.papermc.paper.datacomponent.item.UseRemainder;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
-import org.bukkit.Sound;
 import org.bukkit.Tag;
-import org.bukkit.block.BlockState;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -29,25 +28,33 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionEffectTypeCategory;
 import org.bukkit.potion.PotionType;
+import violetarchive.item.ItemSettings;
 
 /**
- * Opens a carried Ration box only for the players who have one, and spends
- * at most one item per check.
+ * A carried Ration box feeds its carrier: at most one item per check.
+ *
+ * <p>Order of a check: at low health or with a harmful effect, drink one
+ * fitting potion (healing only at low health; other beneficial potions only
+ * when the effect is missing), else milk against a harmful effect. Then food
+ * as {@link RationChoice} decides (no harmful food, golden apples only at
+ * low health, no wasted hunger unless starving). Creative, spectator and
+ * dead players are skipped, and so is anyone with a shulker box open.
  */
 public final class RationService implements Listener {
     private final JavaPlugin plugin;
     private final Set<UUID> carriers = new HashSet<>();
+    private final Set<UUID> queued = new HashSet<>();
 
     public RationService(JavaPlugin plugin) {
         this.plugin = plugin;
     }
 
+    /** Re-checks whether the player carries a Ration box now. */
     public void notice(Player player) {
         if (player != null && player.isOnline()) {
             refresh(player);
@@ -57,30 +64,32 @@ public final class RationService implements Listener {
     public void tick() {
         for (UUID id : new ArrayList<>(carriers)) {
             Player player = Bukkit.getPlayer(id);
-            if (player == null || !player.isOnline()) {
+            if (player == null || !player.isOnline() || !hasRation(player)) {
                 carriers.remove(id);
                 continue;
             }
-            if (!hasRation(player)) {
-                carriers.remove(id);
-                continue;
-            }
-            if (player.getOpenInventory().getType() == InventoryType.SHULKER_BOX) {
-                continue;
-            }
-            boolean lowHealth = player.getHealth() <= player.getMaxHealth() * 0.4;
-            boolean harmful = harmful(player);
-            boolean hungry = player.getFoodLevel() < 20;
-            if (player.getFoodLevel() >= 20 && !lowHealth && !harmful) {
-                continue;
-            }
-            if ((lowHealth || harmful) && drink(player, lowHealth, harmful)) {
-                continue;
-            }
-            if (hungry) {
-                eat(player);
-            }
+            feed(player);
         }
+    }
+
+    /** One check for one player. Returns what it did ("drink", "eat", "milk") or null. */
+    public String feed(Player player) {
+        if (player.isDead() || player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) {
+            return null;
+        }
+        if (player.getOpenInventory().getType() == InventoryType.SHULKER_BOX) {
+            return null;
+        }
+        ItemSettings settings = ItemSettings.current();
+        boolean lowHealth = player.getHealth() <= maxHealth(player) * settings.lowHealthFraction();
+        boolean harmful = hasHarmfulEffect(player);
+        if ((lowHealth || harmful) && drinkPotion(player, lowHealth)) {
+            return "drink";
+        }
+        if (harmful && drinkMilk(player)) {
+            return "milk";
+        }
+        return eat(player, lowHealth, settings.starvingFoodLevel()) ? "eat" : null;
     }
 
     @EventHandler
@@ -131,8 +140,16 @@ public final class RationService implements Listener {
         queue(event.getPlayer());
     }
 
+    public int carrierCount() {
+        return carriers.size();
+    }
+
     private void queue(Player player) {
+        if (!queued.add(player.getUniqueId())) {
+            return;
+        }
         Bukkit.getScheduler().runTask(plugin, () -> {
+            queued.remove(player.getUniqueId());
             if (player.isOnline()) {
                 refresh(player);
             }
@@ -147,134 +164,109 @@ public final class RationService implements Listener {
         }
     }
 
-    private boolean drink(Player player, boolean lowHealth, boolean harmful) {
-        boolean drank = edit(player, (inventory, slot, stack) -> {
-            if (stack.getType() != Material.POTION) {
-                return false;
-            }
-            PotionContents contents = stack.getData(DataComponentTypes.POTION_CONTENTS);
-            if (contents == null || !qualifies(player, contents, lowHealth)) {
-                return false;
-            }
-            ItemStack remainder = new ItemStack(Material.GLASS_BOTTLE);
-            UseRemainder use = stack.getData(DataComponentTypes.USE_REMAINDER);
-            if (use != null && use.transformInto() != null && !use.transformInto().getType().isAir()) {
-                remainder = use.transformInto().clone();
-            }
-            inventory.setItem(slot, remainder);
-            for (PotionEffect effect : contents.allEffects()) {
-                player.addPotionEffect(effect);
-            }
-            player.getWorld().playSound(player.getLocation(), Sound.ENTITY_GENERIC_DRINK, 1f, 1f);
-            return true;
-        });
-        if (drank || !harmful) {
-            return drank;
-        }
-        return edit(player, (inventory, slot, stack) -> {
-            if (stack.getType() != Material.MILK_BUCKET) {
-                return false;
-            }
-            inventory.setItem(slot, new ItemStack(Material.BUCKET));
-            player.clearActivePotionEffects();
-            player.getWorld().playSound(player.getLocation(), Sound.ENTITY_GENERIC_DRINK, 1f, 1f);
-            return true;
-        });
-    }
-
-    private void eat(Player player) {
-        int gap = 20 - player.getFoodLevel();
-        if (gap <= 0) {
-            return;
-        }
+    private boolean drinkPotion(Player player, boolean lowHealth) {
         for (int boxSlot : rationSlots(player)) {
-            Held held = read(player.getInventory().getItem(boxSlot));
-            if (held == null) {
+            RationBox box = RationBox.read(player.getInventory().getItem(boxSlot));
+            if (box == null) {
                 continue;
             }
-            List<Integer> foodSlots = new ArrayList<>();
-            List<Integer> nutrition = new ArrayList<>();
-            List<Float> saturation = new ArrayList<>();
-            for (int slot = 0; slot < held.inventory.getSize(); slot++) {
-                ItemStack stack = held.inventory.getItem(slot);
-                if (stack == null || stack.getType().isAir()) {
+            Inventory inventory = box.inventory();
+            for (int slot = 0; slot < inventory.getSize(); slot++) {
+                ItemStack stack = inventory.getItem(slot);
+                if (stack == null || stack.getType() != Material.POTION) {
                     continue;
                 }
-                var food = stack.getData(DataComponentTypes.FOOD);
-                if (food == null || food.nutrition() <= 0) {
+                PotionContents contents = stack.getData(DataComponentTypes.POTION_CONTENTS);
+                if (contents == null || !qualifies(player, contents, lowHealth)) {
                     continue;
                 }
-                foodSlots.add(slot);
-                nutrition.add(food.nutrition());
-                saturation.add(food.saturation());
-            }
-            int[] nutritionArray = nutrition.stream().mapToInt(Integer::intValue).toArray();
-            float[] saturationArray = new float[saturation.size()];
-            for (int index = 0; index < saturation.size(); index++) {
-                saturationArray[index] = saturation.get(index);
-            }
-            int choice = RationChoice.choose(gap, nutritionArray, saturationArray);
-            if (choice < 0) {
-                continue;
-            }
-            int slot = foodSlots.get(choice);
-            ItemStack foodStack = held.inventory.getItem(slot);
-            var food = foodStack.getData(DataComponentTypes.FOOD);
-            consumeOne(held.inventory, slot, foodStack);
-            int foodLevel = Math.min(20, Math.max(0, player.getFoodLevel() + food.nutrition()));
-            float filled = Math.min(foodLevel, Math.max(0, player.getSaturation() + food.saturation()));
-            player.setFoodLevel(foodLevel);
-            player.setSaturation(filled);
-            write(player, boxSlot, held);
-            player.getWorld().playSound(player.getLocation(), Sound.ENTITY_GENERIC_EAT, 1f, 1f);
-            return;
-        }
-    }
-
-    private boolean edit(Player player, ContentsVisitor visitor) {
-        for (int boxSlot : rationSlots(player)) {
-            Held held = read(player.getInventory().getItem(boxSlot));
-            if (held == null) {
-                continue;
-            }
-            for (int slot = 0; slot < held.inventory.getSize(); slot++) {
-                ItemStack stack = held.inventory.getItem(slot);
-                if (stack == null || stack.getType().isAir()) {
-                    continue;
+                ItemStack used = stack.asOne();
+                List<ItemStack> overflow = box.takeOne(slot);
+                player.getInventory().setItem(boxSlot, box.write());
+                for (PotionEffect effect : contents.allEffects()) {
+                    player.addPotionEffect(effect);
                 }
-                if (visitor.visit(held.inventory, slot, stack)) {
-                    write(player, boxSlot, held);
-                    return true;
-                }
+                RationMeal.feedback(player, used);
+                drop(player, overflow);
+                return true;
             }
         }
         return false;
     }
 
-    private static void consumeOne(Inventory inventory, int slot, ItemStack stack) {
-        ItemStack remainder = null;
-        UseRemainder use = stack.getData(DataComponentTypes.USE_REMAINDER);
-        if (use != null && use.transformInto() != null && !use.transformInto().getType().isAir()) {
-            remainder = use.transformInto().clone();
+    private boolean drinkMilk(Player player) {
+        for (int boxSlot : rationSlots(player)) {
+            RationBox box = RationBox.read(player.getInventory().getItem(boxSlot));
+            if (box == null) {
+                continue;
+            }
+            Inventory inventory = box.inventory();
+            for (int slot = 0; slot < inventory.getSize(); slot++) {
+                ItemStack stack = inventory.getItem(slot);
+                if (stack == null || stack.getType() != Material.MILK_BUCKET) {
+                    continue;
+                }
+                ItemStack used = stack.asOne();
+                List<ItemStack> overflow = box.takeOne(slot);
+                player.getInventory().setItem(boxSlot, box.write());
+                if (used.hasData(DataComponentTypes.CONSUMABLE)) {
+                    RationMeal.apply(player, used);
+                } else {
+                    player.clearActivePotionEffects();
+                }
+                RationMeal.feedback(player, used);
+                drop(player, overflow);
+                return true;
+            }
         }
-        if (stack.getAmount() <= 1) {
-            inventory.setItem(slot, remainder);
-            return;
+        return false;
+    }
+
+    private boolean eat(Player player, boolean lowHealth, int starving) {
+        List<int[]> where = new ArrayList<>();
+        List<RationChoice.Food> foods = new ArrayList<>();
+        for (int boxSlot : rationSlots(player)) {
+            RationBox box = RationBox.read(player.getInventory().getItem(boxSlot));
+            if (box == null) {
+                continue;
+            }
+            Inventory inventory = box.inventory();
+            for (int slot = 0; slot < inventory.getSize(); slot++) {
+                RationChoice.Food food = RationMeal.food(inventory.getItem(slot));
+                if (food != null) {
+                    where.add(new int[] {boxSlot, slot});
+                    foods.add(food);
+                }
+            }
         }
-        stack.setAmount(stack.getAmount() - 1);
-        inventory.setItem(slot, stack);
-        if (remainder != null) {
-            inventory.addItem(remainder);
+        int choice = RationChoice.choose(player.getFoodLevel(), lowHealth, starving, foods);
+        if (choice < 0) {
+            return false;
+        }
+        int boxSlot = where.get(choice)[0];
+        int slot = where.get(choice)[1];
+        RationBox box = RationBox.read(player.getInventory().getItem(boxSlot));
+        ItemStack used = box.inventory().getItem(slot).asOne();
+        List<ItemStack> overflow = box.takeOne(slot);
+        player.getInventory().setItem(boxSlot, box.write());
+        RationMeal.apply(player, used);
+        RationMeal.feedback(player, used);
+        drop(player, overflow);
+        return true;
+    }
+
+    private static void drop(Player player, List<ItemStack> items) {
+        for (ItemStack item : items) {
+            player.getWorld().dropItem(player.getLocation(), item);
         }
     }
 
     private static boolean qualifies(Player player, PotionContents contents, boolean lowHealth) {
-        List<PotionEffect> effects = contents.allEffects();
         boolean harmfulEffect = false;
         boolean beneficial = false;
         boolean already = false;
         boolean instantHeal = contents.potion() == PotionType.HEALING || contents.potion() == PotionType.STRONG_HEALING;
-        for (PotionEffect effect : effects) {
+        for (PotionEffect effect : contents.allEffects()) {
             if (effect.getType().equals(PotionEffectType.INSTANT_HEALTH)) {
                 instantHeal = true;
             }
@@ -297,7 +289,12 @@ public final class RationService implements Listener {
         return beneficial && !already;
     }
 
-    private static boolean harmful(Player player) {
+    private static double maxHealth(Player player) {
+        AttributeInstance attribute = player.getAttribute(Attribute.MAX_HEALTH);
+        return attribute == null ? 20 : attribute.getValue();
+    }
+
+    private static boolean hasHarmfulEffect(Player player) {
         for (PotionEffect effect : player.getActivePotionEffects()) {
             if (effect.getType().getCategory() == PotionEffectTypeCategory.HARMFUL) {
                 return true;
@@ -315,39 +312,11 @@ public final class RationService implements Listener {
         Inventory inventory = player.getInventory();
         for (int slot = 0; slot < inventory.getSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
-            if (isRation(stack)) {
+            if (stack != null && Tag.SHULKER_BOXES.isTagged(stack.getType())
+                    && ArchiveEnchants.has(stack, ArchiveEnchants.RATION)) {
                 slots.add(slot);
             }
         }
         return slots;
-    }
-
-    private static boolean isRation(ItemStack stack) {
-        return stack != null
-                && Tag.SHULKER_BOXES.isTagged(stack.getType())
-                && ArchiveEnchants.has(stack, ArchiveEnchants.RATION);
-    }
-
-    private static Held read(ItemStack box) {
-        if (!(box.getItemMeta() instanceof BlockStateMeta meta)) {
-            return null;
-        }
-        if (!(meta.getBlockState() instanceof TileStateInventoryHolder holder)) {
-            return null;
-        }
-        return new Held(box, meta, holder, holder.getSnapshotInventory());
-    }
-
-    private static void write(Player player, int slot, Held held) {
-        held.meta.setBlockState((BlockState) held.holder);
-        held.box.setItemMeta(held.meta);
-        player.getInventory().setItem(slot, held.box);
-    }
-
-    private interface ContentsVisitor {
-        boolean visit(Inventory inventory, int slot, ItemStack stack);
-    }
-
-    private record Held(ItemStack box, BlockStateMeta meta, TileStateInventoryHolder holder, Inventory inventory) {
     }
 }
