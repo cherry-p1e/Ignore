@@ -35,11 +35,9 @@ public final class StructureListener implements Listener {
     private static final int RETRIES = 10;
 
     private final JavaPlugin plugin;
-    private final WatcherMind watcherMind;
 
-    public StructureListener(JavaPlugin plugin, WatcherMind watcherMind) {
+    public StructureListener(JavaPlugin plugin) {
         this.plugin = plugin;
-        this.watcherMind = watcherMind;
     }
 
     @EventHandler
@@ -80,9 +78,6 @@ public final class StructureListener implements Listener {
         boolean sentry = container.has(Keys.SENTRY, PersistentDataType.BYTE);
         if (!watcher && !sentry) {
             return;
-        }
-        if (watcher) {
-            watcherMind.forget(entity.getUniqueId());
         }
         String raw = container.get(Keys.LOCK_ID, PersistentDataType.STRING);
         if (raw == null) {

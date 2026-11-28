@@ -90,6 +90,11 @@ public final class WatcherMind implements Listener {
         }
     }
 
+    @EventHandler
+    public void onDeath(org.bukkit.event.entity.EntityDeathEvent event) {
+        forget(event.getEntity().getUniqueId());
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void onLaunch(ProjectileLaunchEvent event) {
         if (!(event.getEntity() instanceof ShulkerBullet bullet)) {

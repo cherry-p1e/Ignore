@@ -1,4 +1,4 @@
-package violetarchive.item;
+package violetarchive.structure;
 
 import java.util.UUID;
 import io.papermc.paper.event.block.BlockLockCheckEvent;
@@ -16,6 +16,7 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import violetarchive.Keys;
+import violetarchive.item.ArchiveItems;
 
 /**
  * Opens an archive chest when either hand holds the matching key.

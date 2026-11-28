@@ -14,6 +14,8 @@ public final class Keys {
     public static final NamespacedKey VINDICTA_BULLET = key("vindicta_bullet");
     public static final NamespacedKey ANIMA_OWNER = key("anima_owner");
     public static final NamespacedKey NAME_LOCALE = key("name_locale");
+    /** BYTE on the Resonant Shard item (crafting material from the forest and the Watcher). */
+    public static final NamespacedKey RESONANT_SHARD = key("resonant_shard");
 
     private Keys() {
     }

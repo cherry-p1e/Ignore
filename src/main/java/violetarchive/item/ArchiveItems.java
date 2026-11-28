@@ -47,6 +47,27 @@ public final class ArchiveItems {
         return stack;
     }
 
+    /**
+     * Resonant Shard: crafting material dropped by the Purpur Watcher and
+     * Shardlings and mined from amethyst clusters in the amethyst forest.
+     * Paper base (no vanilla recipe uses it by accident), amethyst look, glint.
+     * Its visible name is rendered per locale like the blade and key.
+     */
+    public static ItemStack resonantShard(int amount) {
+        ItemStack stack = new ItemStack(Material.PAPER, Math.max(1, amount));
+        stack.setData(io.papermc.paper.datacomponent.DataComponentTypes.ITEM_MODEL,
+                net.kyori.adventure.key.Key.key("minecraft", "amethyst_shard"));
+        stack.setData(io.papermc.paper.datacomponent.DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
+        stack.setData(io.papermc.paper.datacomponent.DataComponentTypes.RARITY, org.bukkit.inventory.ItemRarity.UNCOMMON);
+        stack.editPersistentDataContainer(container ->
+                container.set(Keys.RESONANT_SHARD, PersistentDataType.BYTE, (byte) 1));
+        return stack;
+    }
+
+    public static boolean isResonantShard(ItemStack stack) {
+        return marked(stack, Keys.RESONANT_SHARD);
+    }
+
     public static boolean isBlade(ItemStack stack) {
         return marked(stack, Keys.WATCHERS_BLADE);
     }
