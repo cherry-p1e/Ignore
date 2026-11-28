@@ -295,6 +295,14 @@ final class WatcherSelfTest {
             check("journal-restores-after-crash", journaled && restored >= 1 && pillarRestored(),
                     "journaled=" + journaled + " restored=" + restored);
         });
+        guarded("journal-skips-held-blocks", () -> {
+            enc.calm();
+            enc.force(AttackKind.HURL);
+            int restored = BlockJournal.restoreChunk(pillar.getChunk(), log, module::held);
+            boolean ok = restored == 0 && pillar.getType().isAir() && BlockJournal.has(pillar);
+            enc.calm();
+            check("journal-skips-held-blocks", ok && pillarRestored(), "restored=" + restored);
+        });
         guarded("shatter-melee", () -> {
             enc.calm();
             double before = enc.poiseFraction();
@@ -384,6 +392,26 @@ final class WatcherSelfTest {
             check("prism-wave-jump-over", ok, "grounded=" + grounded + " far=" + far.getHealth()
                     + " raised=" + raised.getHealth() + "/" + standHp);
             enc.calm();
+        });
+        guarded("phase-two-volley", () -> {
+            Block a = world.getBlockAt(X - 4, Y - 1, Z - 1);
+            Block b = world.getBlockAt(X + 2, Y - 1, Z + 3);
+            a.setType(Material.END_STONE, false);
+            b.setType(Material.CALCITE, false);
+            heal(far);
+            enc.setTestTargets(List.of(far));
+            enc.force(AttackKind.HURL);
+            List<Long> releases = enc.lifted().stream().map(LiftedBlock::releaseAt).sorted().toList();
+            int count = releases.size();
+            boolean staggered = count == 3 && releases.get(1) - releases.get(0) == module.config().hurl().volleyGapTicks()
+                    && releases.get(2) - releases.get(1) == module.config().hurl().volleyGapTicks();
+            boolean finished = drive(200, () -> enc.lifted().isEmpty());
+            boolean restored = a.getType() == Material.END_STONE && b.getType() == Material.CALCITE && pillarRestored();
+            enc.calm();
+            a.setType(Material.OBSIDIAN, false);
+            b.setType(Material.OBSIDIAN, false);
+            check("phase-two-volley", enc.phase() == 2 && staggered && finished && restored,
+                    "blocks=" + count + " releases=" + releases + " restored=" + restored + " far=" + far.getHealth());
         });
         guarded("leash-reset", () -> {
             enc.force(AttackKind.HURL);

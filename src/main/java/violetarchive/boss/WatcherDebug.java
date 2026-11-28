@@ -105,9 +105,9 @@ final class WatcherDebug {
             return say(source, "no watcher loaded");
         }
         switch (what) {
-            case "hurl" -> say(source, "hurl " + (e.force(AttackKind.HURL) ? "started" : "no liftable block"));
-            case "slam" -> say(source, "slam " + (e.force(AttackKind.SLAM) ? "started" : "failed"));
-            case "wave" -> say(source, "wave " + (e.force(AttackKind.WAVE) ? "started" : "failed"));
+            case "hurl" -> say(source, "hurl " + (e.force(AttackKind.HURL) ? "started" : "refused (no liftable block or phase shift)"));
+            case "slam" -> say(source, "slam " + (e.force(AttackKind.SLAM) ? "started" : "refused (phase shift)"));
+            case "wave" -> say(source, "wave " + (e.force(AttackKind.WAVE) ? "started" : "refused (phase shift)"));
             case "stagger" -> {
                 e.poiseHit(null, Double.POSITIVE_INFINITY);
                 say(source, "stagger: " + e.state());
@@ -138,6 +138,13 @@ final class WatcherDebug {
         }
         if (base.getBlockY() - 1 <= base.getWorld().getMinHeight() || base.getBlockY() + 4 >= base.getWorld().getMaxHeight()) {
             return say(source, "spawn failed: height");
+        }
+        for (Shulker old : base.getWorld().getNearbyEntitiesByType(Shulker.class, base.clone().add(0.5, 0.5, 0.5), 1.5)) {
+            Encounter stale = module.encounter(old);
+            if (stale != null) {
+                module.forget(stale, false);
+            }
+            old.remove();
         }
         buildPad(base, 5, Material.END_STONE_BRICKS);
         Shulker shulker = spawnWatcher(base);

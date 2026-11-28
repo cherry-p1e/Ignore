@@ -2,6 +2,7 @@ package violetarchive.boss;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
@@ -75,12 +76,24 @@ public final class BlockJournal {
      * broken entries are removed with a warning. Returns how many were handled.
      */
     public static int restoreChunk(Chunk chunk, Logger logger) {
+        return restoreChunk(chunk, logger, block -> false);
+    }
+
+    /**
+     * As {@link #restoreChunk(Chunk, Logger)}, skipping holes whose block is
+     * still in the air right now ({@code held}): those come back through
+     * their live lifted block.
+     */
+    public static int restoreChunk(Chunk chunk, Logger logger, Predicate<Block> held) {
         PersistentDataContainer pdc = chunk.getPersistentDataContainer();
         int handled = 0;
         for (NamespacedKey key : entries(pdc)) {
+            Block hole = blockFor(chunk, key);
+            if (hole != null && held.test(hole)) {
+                continue;
+            }
             String raw = pdc.get(key, PersistentDataType.STRING);
             pdc.remove(key);
-            Block hole = blockFor(chunk, key);
             if (raw == null || hole == null) {
                 logger.warning("Dropped a broken watcher journal entry " + key + " in chunk " + chunk.getX() + "," + chunk.getZ());
                 continue;

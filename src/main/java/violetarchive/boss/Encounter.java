@@ -426,6 +426,9 @@ final class Encounter {
     /** Debug: start an attack now, whatever the brain would choose. */
     boolean force(AttackKind kind) {
         activate();
+        if (state == WatcherState.PHASE_SHIFT) {
+            return false;
+        }
         interrupt();
         if (state != WatcherState.IDLE) {
             toIdle(cfg.restTicks());

@@ -60,7 +60,7 @@ final class WatcherListener implements Listener {
         Chunk chunk = event.getChunk();
         Bukkit.getScheduler().runTask(module.plugin(), () -> {
             if (chunk.isLoaded()) {
-                BlockJournal.restoreChunk(chunk, module.plugin().getLogger());
+                BlockJournal.restoreChunk(chunk, module.plugin().getLogger(), module::held);
             }
         });
     }

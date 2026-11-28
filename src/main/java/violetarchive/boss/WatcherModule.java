@@ -182,6 +182,18 @@ public final class WatcherModule implements ArchiveModule {
         return best;
     }
 
+    /** True if some live watcher currently holds the block that belongs in this hole. */
+    boolean held(org.bukkit.block.Block hole) {
+        for (Encounter e : known.values()) {
+            for (LiftedBlock lb : e.lifted()) {
+                if (!lb.finished() && lb.hole().equals(hole)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     void later(long ticks, Runnable task) {
         if (plugin.isEnabled()) {
             Bukkit.getScheduler().runTaskLater(plugin, task, ticks);
