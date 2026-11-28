@@ -180,7 +180,7 @@ final class BoundService implements Listener {
             if (isPage(entity)) {
                 entity.remove();
             } else if (entity instanceof Mob mob && kindOf(mob) != null) {
-                ensure(mob);
+                ensureLater(mob);
             }
         }
     }
@@ -188,8 +188,20 @@ final class BoundService implements Listener {
     @EventHandler
     public void onAdd(EntityAddToWorldEvent event) {
         if (event.getEntity() instanceof Mob mob && kindOf(mob) != null && !brains.containsKey(mob.getUniqueId())) {
-            ensure(mob);
+            ensureLater(mob);
         }
+    }
+
+    /**
+     * Dressing changes size (adult, SCALE) and position, which the server refuses
+     * while the entity's chunk section is still being added. Wait one tick.
+     */
+    private void ensureLater(Mob mob) {
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (mob.isValid() && !brains.containsKey(mob.getUniqueId())) {
+                ensure(mob);
+            }
+        });
     }
 
     /** Catch-all: unload, despawn, /kill, plugin removal. Brains come back when the mob loads again. */
