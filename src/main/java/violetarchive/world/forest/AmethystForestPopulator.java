@@ -1,4 +1,4 @@
-package violetarchive.world;
+package violetarchive.world.forest;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -6,8 +6,6 @@ import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
-import org.bukkit.Registry;
 import org.bukkit.block.Biome;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.BlockData;
@@ -18,9 +16,10 @@ import org.bukkit.generator.WorldInfo;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Paints and builds the amethyst forest while a chunk generates.
- * Saved chunks are not decorated again. This class does not call World.getChunk
- * and does not keep the limited region.
+ * Paints and builds the amethyst forest while a chunk generates. Runs on
+ * world-generation threads, so it touches only the {@link LimitedRegion} it is
+ * given and never keeps it. The forest decision is the deterministic
+ * {@link ForestNoise}; saved chunks are not decorated again.
  */
 public final class AmethystForestPopulator extends BlockPopulator {
     private static final Material[] BUD_TYPES = {
@@ -30,6 +29,12 @@ public final class AmethystForestPopulator extends BlockPopulator {
             Material.AMETHYST_CLUSTER
     };
     private static final BlockFace[] SIDES = {BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST};
+    /** Column scan step; End island tops are much thicker than this. */
+    private static final int SCAN_STRIDE = 4;
+    /** City check: one sampled column every this many blocks on each axis. */
+    private static final int CITY_SAMPLE = 3;
+    /** City check: how far under a column's top to look for purpur. */
+    private static final int CITY_DEPTH = 8;
 
     private final JavaPlugin plugin;
     private final Biome biome;
@@ -42,7 +47,7 @@ public final class AmethystForestPopulator extends BlockPopulator {
 
     public AmethystForestPopulator(JavaPlugin plugin) {
         this.plugin = plugin;
-        this.biome = Registry.BIOME.get(NamespacedKey.fromString("violetarchive:amethyst_forest"));
+        this.biome = ForestBiome.biome();
         this.calcite = Material.CALCITE.createBlockData();
         this.amethyst = Material.AMETHYST_BLOCK.createBlockData();
         this.budding = Material.BUDDING_AMETHYST.createBlockData();
@@ -74,28 +79,19 @@ public final class AmethystForestPopulator extends BlockPopulator {
         }
         int baseX = chunkX << 4;
         int baseZ = chunkZ << 4;
-        List<int[]> surface = new ArrayList<>();
-        boolean paint = biome != null;
-        if (!paint && warned.compareAndSet(false, true)) {
+        int minY = worldInfo.getMinHeight();
+        int maxY = worldInfo.getMaxHeight();
+        if (biome != null) {
+            paintBiome(region, chunkX, chunkZ, minY, maxY);
+        } else if (warned.compareAndSet(false, true)) {
             plugin.getLogger().warning("violetarchive:amethyst_forest is not registered; skipping biome paint");
         }
+        List<int[]> surface = new ArrayList<>();
         for (int x = baseX; x < baseX + 16; x++) {
             for (int z = baseZ; z < baseZ + 16; z++) {
-                // WorldGenLevel.getHeight returns minY for a chunk still being
-                // generated, and one above the surface once the chunk exists.
-                // Walk the column so the top end stone is the block we mean.
-                int y = topEndStone(region, worldInfo, x, z);
-                if (y == Integer.MIN_VALUE) {
+                int y = topEndStone(region, minY, maxY, x, z);
+                if (y == ColumnScan.NONE) {
                     continue;
-                }
-                if (paint) {
-                    int minY = worldInfo.getMinHeight();
-                    int maxY = worldInfo.getMaxHeight();
-                    for (int column = minY; column < maxY; column++) {
-                        if (region.isInRegion(x, column, z)) {
-                            region.setBiome(x, column, z, biome);
-                        }
-                    }
                 }
                 BlockData cover = Math.floorMod(x + z, 2) == 0 ? calcite : amethyst;
                 region.setBlockData(x, y, z, cover.clone());
@@ -110,25 +106,36 @@ public final class AmethystForestPopulator extends BlockPopulator {
         placeTrees(region, random, surface);
     }
 
-    private static int topEndStone(LimitedRegion region, WorldInfo world, int x, int z) {
-        int min = world.getMinHeight();
-        for (int y = world.getMaxHeight() - 1; y >= min; y--) {
-            if (!region.isInRegion(x, y, z)) {
-                continue;
+    /**
+     * Paints the whole chunk, void and chorus columns included, so fog and
+     * ambient particles do not flicker at island edges. One write per 4x4x4
+     * biome cell instead of one per block.
+     */
+    private void paintBiome(LimitedRegion region, int chunkX, int chunkZ, int minY, int maxY) {
+        for (int[] cell : BiomeCells.chunkCells(chunkX, chunkZ, minY, maxY)) {
+            if (region.isInRegion(cell[0], cell[1], cell[2])) {
+                region.setBiome(cell[0], cell[1], cell[2], biome);
             }
-            Material type = region.getType(x, y, z);
-            if (type.isAir()) {
-                continue;
-            }
-            if (type == Material.END_STONE) {
-                return y;
-            }
-            if (type == Material.CHORUS_PLANT || type == Material.CHORUS_FLOWER) {
-                continue;
-            }
-            return Integer.MIN_VALUE;
         }
-        return Integer.MIN_VALUE;
+    }
+
+    /**
+     * The top end stone of a column, skipping air and chorus. The height map
+     * of a chunk still being generated is not reliable (it reports the
+     * minimum height), so the column is scanned in strides of four.
+     */
+    private static int topEndStone(LimitedRegion region, int minY, int maxY, int x, int z) {
+        int y = ColumnScan.top(minY, maxY, SCAN_STRIDE, at -> {
+            if (!region.isInRegion(x, at, z)) {
+                return false;
+            }
+            Material type = region.getType(x, at, z);
+            return !type.isAir() && type != Material.CHORUS_PLANT && type != Material.CHORUS_FLOWER;
+        });
+        if (y == ColumnScan.NONE || region.getType(x, y, z) != Material.END_STONE) {
+            return ColumnScan.NONE;
+        }
+        return y;
     }
 
     private void placeTrees(LimitedRegion region, Random random, List<int[]> surface) {
@@ -284,6 +291,12 @@ public final class AmethystForestPopulator extends BlockPopulator {
         return false;
     }
 
+    /**
+     * True if an End city (or any purpur build) stands in this chunk or its
+     * buffer. Samples every fourth column, finds that column's top and checks
+     * only the few blocks just under it: city roofs and walls are what a top
+     * scan meets first, so the deep island interior is never read.
+     */
     private static boolean containsCity(WorldInfo worldInfo, LimitedRegion region, int chunkX, int chunkZ) {
         int buffer = region.getBuffer();
         int minX = (chunkX << 4) - buffer;
@@ -292,22 +305,31 @@ public final class AmethystForestPopulator extends BlockPopulator {
         int maxZ = (chunkZ << 4) + 16 + buffer;
         int minY = worldInfo.getMinHeight();
         int maxY = worldInfo.getMaxHeight();
-        for (int x = minX; x < maxX; x++) {
-            for (int z = minZ; z < maxZ; z++) {
-                for (int y = minY; y < maxY; y++) {
-                    if (!region.isInRegion(x, y, z)) {
-                        continue;
-                    }
-                    Material type = region.getType(x, y, z);
-                    if (type == Material.PURPUR_BLOCK
-                            || type == Material.PURPUR_PILLAR
-                            || type == Material.MAGENTA_STAINED_GLASS
-                            || type == Material.END_STONE_BRICKS) {
+        for (int x = minX + 1; x < maxX; x += CITY_SAMPLE) {
+            for (int z = minZ + 1; z < maxZ; z += CITY_SAMPLE) {
+                final int cx = x;
+                final int cz = z;
+                int top = ColumnScan.top(minY, maxY, SCAN_STRIDE,
+                        at -> region.isInRegion(cx, at, cz) && !region.getType(cx, at, cz).isAir());
+                if (top == ColumnScan.NONE) {
+                    continue;
+                }
+                for (int y = top; y >= Math.max(minY, top - CITY_DEPTH); y--) {
+                    if (region.isInRegion(x, y, z) && isCityBlock(region.getType(x, y, z))) {
                         return true;
                     }
                 }
             }
         }
         return false;
+    }
+
+    private static boolean isCityBlock(Material type) {
+        return type == Material.PURPUR_BLOCK
+                || type == Material.PURPUR_PILLAR
+                || type == Material.PURPUR_STAIRS
+                || type == Material.PURPUR_SLAB
+                || type == Material.MAGENTA_STAINED_GLASS
+                || type == Material.END_STONE_BRICKS;
     }
 }

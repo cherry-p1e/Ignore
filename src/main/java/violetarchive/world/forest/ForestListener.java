@@ -1,4 +1,4 @@
-package violetarchive.world;
+package violetarchive.world.forest;
 
 import org.bukkit.World;
 import org.bukkit.event.EventHandler;

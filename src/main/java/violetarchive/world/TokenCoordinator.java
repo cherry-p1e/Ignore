@@ -1,0 +1,102 @@
+package violetarchive.world;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Attack tokens for one kind of attack. At most {@code maxHolders} enemies may
+ * attack the same target at once, and a new token for that target is granted
+ * only {@code gapTicks} after the previous grant, so wind-ups never start in
+ * the same instant. Pure bookkeeping: the caller passes the current tick.
+ */
+public final class TokenCoordinator {
+    private final int maxHolders;
+    private final int gapTicks;
+    private final Map<UUID, Set<UUID>> holders = new HashMap<>();
+    private final Map<UUID, Long> lastGrant = new HashMap<>();
+
+    public TokenCoordinator(int maxHolders, int gapTicks) {
+        this.maxHolders = Math.max(1, maxHolders);
+        this.gapTicks = Math.max(0, gapTicks);
+    }
+
+    /** True if {@link #tryAcquire} would succeed now for a new attacker. */
+    public boolean available(UUID target, long now) {
+        Set<UUID> set = holders.get(target);
+        int count = set == null ? 0 : set.size();
+        if (count >= maxHolders) {
+            return false;
+        }
+        Long last = lastGrant.get(target);
+        return last == null || now - last >= gapTicks;
+    }
+
+    /** Grants a token to {@code attacker}; a holder asking again keeps its token. */
+    public boolean tryAcquire(UUID target, UUID attacker, long now) {
+        Set<UUID> set = holders.get(target);
+        if (set != null && set.contains(attacker)) {
+            return true;
+        }
+        if (!available(target, now)) {
+            return false;
+        }
+        holders.computeIfAbsent(target, k -> new HashSet<>()).add(attacker);
+        lastGrant.put(target, now);
+        return true;
+    }
+
+    /** Frees every token the attacker holds (end of attack, stagger, death, unload). */
+    public void release(UUID attacker) {
+        Iterator<Map.Entry<UUID, Set<UUID>>> it = holders.entrySet().iterator();
+        while (it.hasNext()) {
+            Set<UUID> set = it.next().getValue();
+            set.remove(attacker);
+            if (set.isEmpty()) {
+                it.remove();
+            }
+        }
+    }
+
+    public boolean holds(UUID attacker) {
+        for (Set<UUID> set : holders.values()) {
+            if (set.contains(attacker)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public int holderCount(UUID target) {
+        Set<UUID> set = holders.get(target);
+        return set == null ? 0 : set.size();
+    }
+
+    /** Ticks since the last grant against this target, or -1 if none. */
+    public long sinceLastGrant(UUID target, long now) {
+        Long last = lastGrant.get(target);
+        return last == null ? -1 : now - last;
+    }
+
+    /** Forget a target that left (quit, died, changed world). */
+    public void forgetTarget(UUID target) {
+        holders.remove(target);
+        lastGrant.remove(target);
+    }
+
+    public void clear() {
+        holders.clear();
+        lastGrant.clear();
+    }
+
+    public int maxHolders() {
+        return maxHolders;
+    }
+
+    public int gapTicks() {
+        return gapTicks;
+    }
+}

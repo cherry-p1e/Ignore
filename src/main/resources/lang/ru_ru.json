@@ -6,5 +6,6 @@
   "item.violetarchive.watchers_blade.hint": "Он отвечает удару, встреченному в миг подъёма.",
   "item.violetarchive.resonant_shard": "Резонирующий осколок",
   "item.violetarchive.resonant_shard.lore": "В нём всё ещё звенит песнь архивариусов.",
-  "entity.violetarchive.purpur_watcher": "Пурпурный Смотритель"
+  "entity.violetarchive.purpur_watcher": "Пурпурный Смотритель",
+  "entity.violetarchive.shardling": "Осколыш"
 }

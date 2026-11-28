@@ -6,5 +6,6 @@
   "item.violetarchive.watchers_blade.hint": "It answers a blow that meets it as it rises.",
   "item.violetarchive.resonant_shard": "Resonant Shard",
   "item.violetarchive.resonant_shard.lore": "It still hums with the archivists' song.",
-  "entity.violetarchive.purpur_watcher": "Purpur Watcher"
+  "entity.violetarchive.purpur_watcher": "Purpur Watcher",
+  "entity.violetarchive.shardling": "Shardling"
 }
