@@ -22,6 +22,7 @@ import org.joml.Vector3f;
 import violetarchive.combat.CombatDamage;
 import violetarchive.combat.Poise;
 import violetarchive.combat.TokenCoordinator;
+import violetarchive.core.Ticks;
 import violetarchive.fx.Signals;
 
 /**
@@ -53,8 +54,8 @@ public final class Shardling implements Goal<Endermite> {
     private final double orbitPhase;
     private State state = State.CHASE;
     private long stateStart = Bukkit.getCurrentTick();
-    private long lastPath = Long.MIN_VALUE;
-    private long lastFx = Long.MIN_VALUE;
+    private long lastPath = Ticks.NEVER;
+    private long lastFx = Ticks.NEVER;
     private Vector locked;
     private boolean landed;
     private UUID tokenTarget;

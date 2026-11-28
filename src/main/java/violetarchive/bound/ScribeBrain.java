@@ -21,6 +21,7 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 import violetarchive.combat.CombatDamage;
 import violetarchive.combat.Poise;
+import violetarchive.core.Ticks;
 import violetarchive.fx.Signals;
 
 /**
@@ -49,10 +50,10 @@ final class ScribeBrain extends BoundBrain {
     private Location retreatAnchor;
     private double retreated;
     private boolean pendingStagger;
-    private long lastCastEnd = Long.MIN_VALUE / 2;
-    private long lastBindingEnd = Long.MIN_VALUE / 2;
-    private long lastSummonEnd = Long.MIN_VALUE / 2;
-    private long lastPath = Long.MIN_VALUE;
+    private long lastCastEnd = Ticks.NEVER;
+    private long lastBindingEnd = Ticks.NEVER;
+    private long lastSummonEnd = Ticks.NEVER;
+    private long lastPath = Ticks.NEVER;
     int bolts;
     int bindingsDone;
     int interrupts;

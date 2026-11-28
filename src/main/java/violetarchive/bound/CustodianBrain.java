@@ -21,6 +21,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 import violetarchive.combat.CombatDamage;
 import violetarchive.combat.Poise;
+import violetarchive.core.Ticks;
 import violetarchive.fx.Signals;
 
 /**
@@ -57,9 +58,9 @@ final class CustodianBrain extends BoundBrain {
     private boolean pendingStagger;
     private boolean raged;
     private ItemStack loweredShield;
-    private long lastPath = Long.MIN_VALUE;
+    private long lastPath = Ticks.NEVER;
     private long blockingSince = -1;
-    private long lastFx = Long.MIN_VALUE;
+    private long lastFx = Ticks.NEVER;
     int windups;
     int hitsLanded;
     int staggers;

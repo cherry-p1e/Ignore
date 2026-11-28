@@ -15,6 +15,7 @@ import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.persistence.PersistentDataType;
 import violetarchive.combat.Poise;
+import violetarchive.core.Ticks;
 
 /**
  * Shared part of the Custodian and Scribe brains: one MobGoals goal holding
@@ -39,8 +40,8 @@ abstract class BoundBrain implements Goal<Mob> {
     protected long stateStart;
     long lastPlayerNear;
     int steps;
-    private long lastScan = Long.MIN_VALUE;
-    private long lastHomePath = Long.MIN_VALUE;
+    private long lastScan = Ticks.NEVER;
+    private long lastHomePath = Ticks.NEVER;
 
     BoundBrain(BoundService service, Mob mob, Poise poise) {
         this.service = service;
