@@ -1,9 +1,10 @@
 package violetarchive.world.forest;
 
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.Material;
 import org.bukkit.block.Biome;
@@ -22,13 +23,14 @@ import org.bukkit.plugin.java.JavaPlugin;
  * {@link ForestNoise}; saved chunks are not decorated again.
  */
 public final class AmethystForestPopulator extends BlockPopulator {
-    private static final Material[] BUD_TYPES = {
-            Material.SMALL_AMETHYST_BUD,
-            Material.MEDIUM_AMETHYST_BUD,
-            Material.LARGE_AMETHYST_BUD,
-            Material.AMETHYST_CLUSTER
-    };
-    private static final BlockFace[] SIDES = {BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST};
+    /** What the forest grows; a column topped by these may hide end stone below. */
+    private static final Set<Material> GROWN = EnumSet.of(
+            Material.CALCITE, Material.TUFF, Material.SMOOTH_BASALT, Material.AMETHYST_BLOCK,
+            Material.BUDDING_AMETHYST, Material.PURPLE_STAINED_GLASS, Material.CRYING_OBSIDIAN,
+            Material.SMALL_AMETHYST_BUD, Material.MEDIUM_AMETHYST_BUD, Material.LARGE_AMETHYST_BUD,
+            Material.AMETHYST_CLUSTER, Material.END_ROD, Material.CHORUS_PLANT, Material.CHORUS_FLOWER);
+    /** How far under a column's top to look through trees for the ground. */
+    private static final int TREE_DEPTH = 24;
     /** Column scan step; End island tops are much thicker than this. */
     private static final int SCAN_STRIDE = 4;
     /** City check: one sampled column every this many blocks on each axis. */
@@ -40,9 +42,8 @@ public final class AmethystForestPopulator extends BlockPopulator {
     private final Biome biome;
     private final BlockData calcite;
     private final BlockData amethyst;
-    private final BlockData budding;
-    private final BlockData endRod;
-    private final BlockData[][] buds;
+    /** Block data per {@link ForestGrower.Part} and {@link ForestGrower.Face}. */
+    private final BlockData[][] parts;
     private final AtomicBoolean warned = new AtomicBoolean();
 
     public AmethystForestPopulator(JavaPlugin plugin) {
@@ -50,23 +51,36 @@ public final class AmethystForestPopulator extends BlockPopulator {
         this.biome = ForestBiome.biome();
         this.calcite = Material.CALCITE.createBlockData();
         this.amethyst = Material.AMETHYST_BLOCK.createBlockData();
-        this.budding = Material.BUDDING_AMETHYST.createBlockData();
-        this.endRod = Material.END_ROD.createBlockData(data -> {
-            if (data instanceof Directional directional) {
-                directional.setFacing(BlockFace.UP);
-            }
-        });
-        this.buds = new BlockData[BUD_TYPES.length][SIDES.length];
-        for (int type = 0; type < BUD_TYPES.length; type++) {
-            for (int side = 0; side < SIDES.length; side++) {
-                BlockFace face = SIDES[side];
-                buds[type][side] = BUD_TYPES[type].createBlockData(data -> {
-                    if (data instanceof Directional directional && directional.getFaces().contains(face)) {
-                        directional.setFacing(face);
+        ForestGrower.Part[] all = ForestGrower.Part.values();
+        ForestGrower.Face[] faces = ForestGrower.Face.values();
+        this.parts = new BlockData[all.length][faces.length];
+        for (ForestGrower.Part part : all) {
+            for (ForestGrower.Face face : faces) {
+                BlockFace facing = BlockFace.valueOf(face.name());
+                parts[part.ordinal()][face.ordinal()] = material(part).createBlockData(data -> {
+                    if (data instanceof Directional directional && directional.getFaces().contains(facing)) {
+                        directional.setFacing(facing);
                     }
                 });
             }
         }
+    }
+
+    private static Material material(ForestGrower.Part part) {
+        return switch (part) {
+            case CALCITE -> Material.CALCITE;
+            case TUFF -> Material.TUFF;
+            case SMOOTH_BASALT -> Material.SMOOTH_BASALT;
+            case AMETHYST -> Material.AMETHYST_BLOCK;
+            case BUDDING -> Material.BUDDING_AMETHYST;
+            case PURPLE_GLASS -> Material.PURPLE_STAINED_GLASS;
+            case CRYING_OBSIDIAN -> Material.CRYING_OBSIDIAN;
+            case SMALL_BUD -> Material.SMALL_AMETHYST_BUD;
+            case MEDIUM_BUD -> Material.MEDIUM_AMETHYST_BUD;
+            case LARGE_BUD -> Material.LARGE_AMETHYST_BUD;
+            case CLUSTER -> Material.AMETHYST_CLUSTER;
+            case END_ROD -> Material.END_ROD;
+        };
     }
 
     @Override
@@ -106,7 +120,38 @@ public final class AmethystForestPopulator extends BlockPopulator {
         if (surface.size() < 16) {
             return;
         }
-        placeTrees(region, random, surface);
+        new ForestGrower(new RegionCanvas(region), random, worldInfo.getSeed()).grow(surface);
+    }
+
+    /** The grower's view of the region: every read and write is bounds-checked by the grower. */
+    private final class RegionCanvas implements ForestGrower.Canvas {
+        private final LimitedRegion region;
+
+        RegionCanvas(LimitedRegion region) {
+            this.region = region;
+        }
+
+        @Override
+        public boolean inBounds(int x, int y, int z) {
+            return region.isInRegion(x, y, z);
+        }
+
+        @Override
+        public boolean isAir(int x, int y, int z) {
+            return region.getType(x, y, z).isAir();
+        }
+
+        @Override
+        public boolean isSolid(int x, int y, int z) {
+            return region.getType(x, y, z).isSolid();
+        }
+
+        @Override
+        public void set(int x, int y, int z, ForestGrower.Part part, ForestGrower.Face facing) {
+            if (region.isInRegion(x, y, z)) {
+                region.setBlockData(x, y, z, parts[part.ordinal()][facing.ordinal()].clone());
+            }
+        }
     }
 
     /**
@@ -125,7 +170,9 @@ public final class AmethystForestPopulator extends BlockPopulator {
     /**
      * The top end stone of a column, skipping air and chorus. The height map
      * of a chunk still being generated is not reliable (it reports the
-     * minimum height), so the column is scanned in strides of four.
+     * minimum height), so the column is scanned in strides of four. A tree
+     * that a neighbouring chunk grew over this column is looked through, so
+     * the ground under its crown is still covered.
      */
     private static int topEndStone(LimitedRegion region, int minY, int maxY, int x, int z) {
         int y = ColumnScan.top(minY, maxY, SCAN_STRIDE, at -> {
@@ -135,163 +182,20 @@ public final class AmethystForestPopulator extends BlockPopulator {
             Material type = region.getType(x, at, z);
             return !type.isAir() && type != Material.CHORUS_PLANT && type != Material.CHORUS_FLOWER;
         });
-        if (y == ColumnScan.NONE || region.getType(x, y, z) != Material.END_STONE) {
+        if (y == ColumnScan.NONE) {
             return ColumnScan.NONE;
         }
-        return y;
-    }
-
-    private void placeTrees(LimitedRegion region, Random random, List<int[]> surface) {
-        List<int[]> spots = new ArrayList<>(surface);
-        Collections.shuffle(spots, random);
-        int wanted = 2 + random.nextInt(3);
-        List<int[]> planted = new ArrayList<>();
-        for (int[] spot : spots) {
-            if (planted.size() >= wanted) {
-                break;
+        int floor = Math.max(minY, y - TREE_DEPTH);
+        for (; y >= floor && region.isInRegion(x, y, z); y--) {
+            Material type = region.getType(x, y, z);
+            if (type == Material.END_STONE) {
+                return y;
             }
-            if (!separated(planted, spot[0], spot[2]) || voidEdge(region, spot[0], spot[1], spot[2])) {
-                continue;
-            }
-            boolean tall = planted.isEmpty() || (planted.size() != 1 && random.nextBoolean());
-            int height = tall ? 4 + random.nextInt(3) : 3;
-            if (!roomForTrunk(region, spot[0], spot[1], spot[2], height)) {
-                continue;
-            }
-            List<int[]> grown = new ArrayList<>();
-            for (int step = 1; step <= height; step++) {
-                int y = spot[1] + step;
-                region.setBlockData(spot[0], y, spot[2], calcite.clone());
-                grown.add(new int[] {spot[0], y, spot[2]});
-            }
-            if (tall) {
-                canopy(region, random, spot[0], spot[1] + height, spot[2], grown, false);
-            } else {
-                int top = spot[1] + height + 1;
-                if (region.isInRegion(spot[0], top, spot[2]) && region.getType(spot[0], top, spot[2]).isAir()) {
-                    region.setBlockData(spot[0], top, spot[2], budding.clone());
-                    grown.add(new int[] {spot[0], top, spot[2]});
-                }
-                canopy(region, random, spot[0], spot[1] + height, spot[2], grown, true);
-            }
-            buds(region, random, grown);
-            rods(region, random, spot[0], spot[1], spot[2]);
-            planted.add(spot);
-        }
-    }
-
-    private void canopy(LimitedRegion region, Random random, int x, int y, int z, List<int[]> grown, boolean small) {
-        int radius = small ? 1 : 2;
-        int limit = small ? 2 : 5;
-        int layers = small ? 1 : 2;
-        for (int layer = 0; layer < layers; layer++) {
-            int at = y + layer;
-            for (int dx = -radius; dx <= radius; dx++) {
-                for (int dz = -radius; dz <= radius; dz++) {
-                    if (dx == 0 && dz == 0) {
-                        continue;
-                    }
-                    if (dx * dx + dz * dz > limit) {
-                        continue;
-                    }
-                    if (random.nextFloat() < 0.40f) {
-                        continue;
-                    }
-                    int placeX = x + dx;
-                    int placeZ = z + dz;
-                    if (!region.isInRegion(placeX, at, placeZ)) {
-                        continue;
-                    }
-                    if (!region.getType(placeX, at, placeZ).isAir()) {
-                        continue;
-                    }
-                    BlockData cover = random.nextInt(5) == 0 ? calcite : amethyst;
-                    region.setBlockData(placeX, at, placeZ, cover.clone());
-                    grown.add(new int[] {placeX, at, placeZ});
-                }
+            if (!type.isAir() && !GROWN.contains(type)) {
+                return ColumnScan.NONE;
             }
         }
-    }
-
-    private void buds(LimitedRegion region, Random random, List<int[]> grown) {
-        for (int[] block : grown) {
-            for (int side = 0; side < SIDES.length; side++) {
-                if (random.nextFloat() > 0.35f) {
-                    continue;
-                }
-                BlockFace face = SIDES[side];
-                int x = block[0] + face.getModX();
-                int y = block[1] + face.getModY();
-                int z = block[2] + face.getModZ();
-                if (!region.isInRegion(x, y, z) || !region.getType(x, y, z).isAir()) {
-                    continue;
-                }
-                int type = random.nextInt(BUD_TYPES.length);
-                region.setBlockData(x, y, z, buds[type][side].clone());
-            }
-        }
-    }
-
-    private void rods(LimitedRegion region, Random random, int x, int y, int z) {
-        int count = 1 + random.nextInt(2);
-        List<BlockFace> faces = new ArrayList<>(List.of(SIDES));
-        Collections.shuffle(faces, random);
-        int placed = 0;
-        for (BlockFace face : faces) {
-            if (placed >= count) {
-                break;
-            }
-            int rx = x + face.getModX();
-            int rz = z + face.getModZ();
-            if (!region.isInRegion(rx, y, rz) || !region.isInRegion(rx, y + 1, rz)) {
-                continue;
-            }
-            if (!region.getType(rx, y, rz).isSolid() || !region.getType(rx, y + 1, rz).isAir()) {
-                continue;
-            }
-            region.setBlockData(rx, y + 1, rz, endRod.clone());
-            placed++;
-        }
-    }
-
-    private static boolean separated(List<int[]> planted, int x, int z) {
-        for (int[] tree : planted) {
-            int dx = tree[0] - x;
-            int dz = tree[2] - z;
-            if (dx * dx + dz * dz < 16) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean roomForTrunk(LimitedRegion region, int x, int surface, int z, int height) {
-        if (!region.isInRegion(x, surface, z) || !region.isInRegion(x, surface - 1, z)) {
-            return false;
-        }
-        if (!region.getType(x, surface, z).isSolid() || !region.getType(x, surface - 1, z).isSolid()) {
-            return false;
-        }
-        for (int step = 1; step <= height; step++) {
-            if (!region.isInRegion(x, surface + step, z) || !region.getType(x, surface + step, z).isAir()) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean voidEdge(LimitedRegion region, int x, int y, int z) {
-        for (BlockFace face : SIDES) {
-            int nx = x + face.getModX();
-            int nz = z + face.getModZ();
-            if (!region.isInRegion(nx, y, nz) || !region.isInRegion(nx, y - 1, nz)) {
-                return true;
-            }
-            if (!region.getType(nx, y, nz).isSolid() && !region.getType(nx, y - 1, nz).isSolid()) {
-                return true;
-            }
-        }
-        return false;
+        return ColumnScan.NONE;
     }
 
     /**

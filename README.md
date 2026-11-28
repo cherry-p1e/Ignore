@@ -65,7 +65,7 @@ Light spoilers. The game itself teaches all of this. The [Enemies](#enemies) sec
 
 | Step | What happens | How the game teaches it |
 |---|---|---|
-| 1. Explore the outer End | Look for violet groves (amethyst forest), ruined libraries and towers. | Forest: violet fog, end-rod and purple particles, calcite trees. Library: a lectern at the gate. |
+| 1. Explore the outer End | Look for violet groves (amethyst forest), ruined libraries and towers. | Forest: violet fog, end-rod and purple particles, crystal spires and amethyst-crowned trees. Library: a lectern at the gate. |
 | 2. Forest and shards | Breaking an **amethyst cluster** in the forest always drops a **Resonant Shard**. A **large amethyst bud** drops one 35 % of the time. Fortune adds shards, Silk Touch drops none. Breaking crystals can wake a grove: first the crystals around you hum, then 2-4 **Shardlings** climb out. | An amethyst chime and end-rod sparkle when a shard drops. The hum and purple dust come 1 s before the ambush. |
 | 3. Recipes | Picking up a shard unlocks two shapeless recipes: **Ration** book (book + 2 shards + golden carrot) and **Anima** book (book + 2 shards + ender pearl). Apply them to a shulker box on an anvil. | The vanilla recipe-book toast. The lectern book "The Ledger" names the ingredients. |
 | 4. Library: the courtyard | The **Purpur Watcher** sits on a dais in a 23x23 courtyard. It throws the courtyard's own stones, including your cover pillars, slams the ground when you stay close, and adds a ground wave at half health. | The lectern "The Watcher" by the gate, the telegraph colours (below), a boss bar within 32 blocks. |
@@ -438,8 +438,9 @@ Amethyst forest: this is a populator, not a structure. Past 1024 blocks from the
 
 - skips chunks with an End city nearby;
 - paints the chunk with `violetarchive:amethyst_forest`;
-- lays a calcite/amethyst checkerboard on the surface;
-- grows 2-4 calcite trees with amethyst canopy, buds, budding amethyst and end rods.
+- lays patches of amethyst with calcite rims and specks on the end stone;
+- grows groves of several tree kinds: tall tapering crystal spires, broad trees with diagonal branches and lumpy amethyst crowns, saplings and crystal tufts, dead and fallen trunks (calcite, tuff and smooth basalt). Groves differ: some are spire fields, others broad canopies, with clearings between thick stands;
+- scatters buds, clusters and a few end rods as undergrowth.
 
 The biome has violet fog and end-rod/purple particles, and endermen spawn there.
 
@@ -732,7 +733,7 @@ Rules every module follows:
 
 Testing:
 
-- Unit tests (`src/test`, JUnit 5, run by `mvn package`) cover the pure decision and geometry classes: `AttackPicker`, `CustodianPicker`, the Scribe/Bound decisions, steering and hit shapes, `TokenCoordinator`, `ParryWindow`, `RationChoice`, `AnimaStep`/`AnimaRoll`, `KeySong`, `BookRoll`, arming logic, `TeleportClamp`, forest noise/cells/column scan/shard roll, `StraightFlight`, `RingBand`. `DatapackTest` and `StructureNbtTest` check the datapack JSON, the NBT templates and the DataVersion.
+- Unit tests (`src/test`, JUnit 5, run by `mvn package`) cover the pure decision and geometry classes: `AttackPicker`, `CustodianPicker`, the Scribe/Bound decisions, steering and hit shapes, `TokenCoordinator`, `ParryWindow`, `RationChoice`, `AnimaStep`/`AnimaRoll`, `KeySong`, `BookRoll`, arming logic, `TeleportClamp`, forest noise/cells/column scan/shard roll/ground cover/tree growth (`ForestGrower` on an in-memory island), `StraightFlight`, `RingBand`. `DatapackTest` and `StructureNbtTest` check the datapack JSON, the NBT templates and the DataVersion.
 - In-game self-tests (above) cover everything that needs a server.
 - Nothing has been verified by a real player with a real client yet. See the next section.
 
