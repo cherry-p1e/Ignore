@@ -76,6 +76,6 @@ public final class Poise {
         if (CombatDamage.isJumpCrit(player)) {
             base = Math.max(base, 25) + 5;
         }
-        return base * Math.max(0.2, player.getAttackCooldown());
+        return base * Math.max(0.2, AttackStrength.of(player));
     }
 }

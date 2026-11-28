@@ -79,6 +79,6 @@ public final class CombatDamage {
 
     /** Vanilla-style jump crit: falling, airborne, charged swing. */
     public static boolean isJumpCrit(Player player) {
-        return player.getFallDistance() > 0 && !player.isOnGround() && player.getAttackCooldown() >= 0.9f;
+        return player.getFallDistance() > 0 && !player.isOnGround() && AttackStrength.of(player) >= 0.9f;
     }
 }
