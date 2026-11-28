@@ -125,7 +125,7 @@ Common rules (`combat.*`):
 - Poise 100, regen after 80 t at 2/t. Shattering a lifted block costs it 25 poise.
 - Stagger 60 t: unreleased blocks drop back, shell wide open, ×1.75 damage, one orbit shard falls.
 - Weakness: lifted blocks can be shattered; the shell gapes after the slam.
-- Leash: no player within 40 blocks for 600 t → full heal, phase 1, blocks restored, dormant.
+- Leash: no survival/adventure player within 40 blocks for 600 t (spectators and creative players do not count) → full heal, phase 1, blocks restored, dormant.
 - Loot: its Archive Key + 2-3 Resonant Shards.
 - No griefing:
   - Only whitelisted plain full blocks are lifted, within 6 blocks and at least 2 away. Never block entities, never the seat, never blocks with a hanging entity, and never a block with anything but air above it.
@@ -221,7 +221,7 @@ Bound shared rules:
 - Poise 12 (one full sword hit breaks it), stagger 20 t. A parry staggers it.
 - Weakness: any axe hit shatters it.
 - Loot: 50 % Resonant Shard.
-- Leash: removed when no player is within 48 blocks for 60 s, and on chunk unload, restart or disable.
+- Leash: removed when no survival/adventure player is within 48 blocks for 60 s, and on chunk unload, restart or disable.
 
 ## Buildings
 

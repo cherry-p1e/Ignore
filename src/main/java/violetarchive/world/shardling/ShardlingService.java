@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
@@ -379,7 +380,8 @@ public final class ShardlingService implements Listener {
                 forget(mite);
                 continue;
             }
-            if (!mite.getLocation().getNearbyPlayers(r).isEmpty()) {
+            if (mite.getLocation().getNearbyPlayers(r).stream().anyMatch(p -> !p.isDead()
+                    && (p.getGameMode() == GameMode.SURVIVAL || p.getGameMode() == GameMode.ADVENTURE))) {
                 s.lastPlayerNear = now;
             } else if (now - s.lastPlayerNear > tuning.leashTicks()) {
                 despawn(s);

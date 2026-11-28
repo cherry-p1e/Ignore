@@ -327,7 +327,7 @@ final class Encounter {
         Location at = watcher.getLocation();
         double r = cfg.activationRadius();
         for (Player p : at.getNearbyPlayers(r)) {
-            if (!p.isDead() && (p.getGameMode() == GameMode.SURVIVAL || p.getGameMode() == GameMode.ADVENTURE)) {
+            if (fighter(p)) {
                 out.add(p);
             }
         }
@@ -340,10 +340,18 @@ final class Encounter {
         targets = out;
     }
 
+    /** A living survival/adventure player: only they wake the Watcher or hold its leash. */
+    private static boolean fighter(Player p) {
+        return !p.isDead() && (p.getGameMode() == GameMode.SURVIVAL || p.getGameMode() == GameMode.ADVENTURE);
+    }
+
+    /** Spectators and creative players do not hold the leash (they could never end the fight). */
     private boolean anyoneWithin(double radius) {
         Location at = watcher.getLocation();
-        if (!at.getNearbyPlayers(radius).isEmpty()) {
-            return true;
+        for (Player p : at.getNearbyPlayers(radius)) {
+            if (fighter(p)) {
+                return true;
+            }
         }
         for (LivingEntity e : testTargets) {
             if (e.isValid() && e.getWorld().equals(at.getWorld()) && e.getLocation().distanceSquared(at) <= radius * radius) {
