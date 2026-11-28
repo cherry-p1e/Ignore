@@ -28,6 +28,7 @@ violetarchive
   enchant/                  Ration, Anima, Vindicta (owned by ItemModule)
   structure/ StructureModule arming, seals, keys, loot, generate_pack.py data
   boss/    WatcherModule    the Purpur Watcher boss
+  bound/   BoundModule      the Bound: Archive Custodian, Archive Scribe, Pages
   world/   WorldModule      amethyst forest, Resonant Shards, Shardlings, Archive Sentry
 ```
 
@@ -63,7 +64,7 @@ chime + end rod = success · extinguish + smoke = refused.
 4. Picking up a Resonant Shard unlocks the recipes for the **Ration** and
    **Anima** enchanted books (recipe-book toast, vanilla discovery).
 5. Beating a guard drops its **Archive Key** (never lost: it returns from the
-   void, does not burn or despawn). The key hums faster near its seal.
+   void, does not burn or despawn). The key chimes higher the closer it is to its seal.
 6. Opening the seal with the key breaks it for good (key is spent), giving the
    **Watcher's Blade** (vault) and archive books. Vindicta stays loot-only.
 7. The Watcher's Blade can block like a shield; a perfect parry staggers custom
@@ -117,7 +118,7 @@ Loot: archive key + 1 Resonant Shard.
 ### Enemy card: Shardling (swarm, amethyst forest)
 
 ```
-Base: Endermite (goal mob) wearing an amethyst-cluster ItemDisplay passenger, 6 HP.
+Base: Endermite (goal mob) wearing an amethyst-cluster BlockDisplay passenger, 6 HP.
 Wakes when a player breaks an amethyst cluster/budding amethyst in the forest
 (chance), after 20t of nearby clusters humming + purple dust (ambush with a tell).
 | Lunge | short dash along locked line | 12t crouch: shard glows white, click | 2 | yes | 20t | sidestep/block |
@@ -184,7 +185,7 @@ Answers: skill: flank, wait for the cleave and punish; preparation: axe (poise),
 Guard: while not attacking, hits from the front 100° are blocked (clang + crit sparks,
        no damage, poise -5); axe hits on the guard deal full poise.
 | Attack | Shape | Telegraph | Dmg | Shield? | Window | Safe |
-| Shield Bash | 1.5-block lunge | 12t: shield up, white dust, click | 4 + knockback | yes | 15t | step aside |
+| Shield Bash | short lunge, hits a 2.5 x 1.2 line | 12t: shield up, white dust, click | 4 + knockback | yes | 15t | step aside |
 | Sweep | 120° arc r=3 (answer to circling) | 18t: axe drawn back, white dust, click | 5 | yes | 20t | step back |
 | Overhead Cleave | line 3.5 long, 1 wide, facing locked 6t before | 24t: shield lowered, red dust at the axe, low hum | 8, breaks shields | no | 35t axe stuck (block dust) | step sideways |
 Super armour during the Cleave wind-up (no knockback). Poise 70, regen after 80t.

@@ -73,7 +73,7 @@ public final class ShardlingService implements Listener {
     public ShardlingService(Plugin plugin, ShardlingTuning tuning) {
         this.plugin = plugin;
         this.tuning = tuning;
-        this.tokens = new TokenCoordinator(tuning.maxLunging(), tuning.telegraphGapTicks());
+        this.tokens = new TokenCoordinator(tuning.maxLunging(), tuning.telegraphGapTicks(), TokenCoordinator.SHARED_MELEE);
     }
 
     public void start() {

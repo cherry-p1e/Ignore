@@ -104,7 +104,7 @@ block (half size 0.45) along its step against each target's bounding box.
 `wave.speed` 0.35, `wave.max-radius` 10, `wave.band-width` 0.6,
 `wave.height` 0.6, `wave.chance` 0.4;
 `liftable` (list of block names).
-A value that is missing, not a number, or out of range logs a warning and uses
+A missing key uses the default silently; a value that is not a number or out of range logs a warning and uses
 the default.
 
 Lang key: `entity.violetarchive.purpur_watcher` is the boss-bar name, with the

@@ -66,7 +66,7 @@ A dropped enchanted book storing Vindicta, Ration or Anima drifts upward for `fl
 
 ### Configuration
 
-All keys are under `items:` in `config.yml`. A missing, non-numeric or out-of-range value logs a warning and uses the default.
+All keys are under `items:` in `config.yml`. A missing key uses the default silently; a non-numeric or out-of-range value logs a warning and uses the default.
 
 | Key | Default | Range |
 | --- | --- | --- |

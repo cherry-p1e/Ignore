@@ -61,7 +61,7 @@ public final class SentryService implements Listener {
 
     private final Plugin plugin;
     private final SentryTuning tuning;
-    private final TokenCoordinator ranged = new TokenCoordinator(1, 10);
+    private final TokenCoordinator ranged = new TokenCoordinator(1, 10, TokenCoordinator.SHARED_RANGED);
     private final Map<UUID, SentryBrain> brains = new HashMap<>();
     private BukkitTask ticker;
     private BukkitTask scanner;

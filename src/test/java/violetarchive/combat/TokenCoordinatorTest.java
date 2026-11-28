@@ -48,4 +48,22 @@ class TokenCoordinatorTest {
         tokens.forgetTarget(other);
         assertEquals(-1, tokens.sinceLastGrant(other, 5));
     }
+
+    @Test
+    void familiesShareTheServerWideLimit() {
+        TokenCoordinator shared = new TokenCoordinator(2, 0);
+        TokenCoordinator mites = new TokenCoordinator(2, 0, shared);
+        TokenCoordinator knights = new TokenCoordinator(2, 0, shared);
+        UUID player = UUID.randomUUID();
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        UUID c = UUID.randomUUID();
+        assertTrue(mites.tryAcquire(player, a, 0));
+        assertTrue(knights.tryAcquire(player, b, 0));
+        assertFalse(mites.tryAcquire(player, c, 0), "third attacker from any family is refused");
+        knights.release(b);
+        assertTrue(mites.tryAcquire(player, c, 0));
+        mites.clear();
+        assertEquals(0, shared.holderCount(player));
+    }
 }

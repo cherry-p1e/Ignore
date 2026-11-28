@@ -182,7 +182,7 @@ world:
 
 # The Bound: Archive Custodian (Zombie) and Archive Scribe (Evoker) dressed from
 # the spawn contract (PDC violetarchive:enemy), and the Scribe's Pages.
-# Ticks: 20 = 1 s. Distances in blocks. Wind-ups are clamped to the fairness floors.
+# Ticks: 20 = 1 s. Distances in blocks. A wind-up below its fairness floor is rejected (warning) and the default is used.
 bound:
   leash-radius: 16               # never strays further from violetarchive:home
   reset-radius: 32               # no player this close ...

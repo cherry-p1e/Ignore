@@ -68,8 +68,8 @@ final class BoundService implements Listener {
     BoundService(Plugin plugin, BoundTuning tuning) {
         this.plugin = plugin;
         this.tuning = tuning;
-        this.melee = new TokenCoordinator(tuning.meleeTokens(), tuning.telegraphGapTicks());
-        this.ranged = new TokenCoordinator(1, tuning.telegraphGapTicks());
+        this.melee = new TokenCoordinator(tuning.meleeTokens(), tuning.telegraphGapTicks(), TokenCoordinator.SHARED_MELEE);
+        this.ranged = new TokenCoordinator(1, tuning.telegraphGapTicks(), TokenCoordinator.SHARED_RANGED);
     }
 
     Plugin plugin() {

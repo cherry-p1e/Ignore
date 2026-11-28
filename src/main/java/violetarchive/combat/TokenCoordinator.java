@@ -14,14 +14,29 @@ import java.util.UUID;
  * the same instant. Pure bookkeeping: the caller passes the current tick.
  */
 public final class TokenCoordinator {
+    /** Server-wide melee pool shared by every enemy family: at most 2 melee attackers per player. */
+    public static final TokenCoordinator SHARED_MELEE = new TokenCoordinator(2, 10);
+    /** Server-wide ranged pool: at most 1 telegraphed projectile/spell per player. */
+    public static final TokenCoordinator SHARED_RANGED = new TokenCoordinator(1, 10);
+
     private final int maxHolders;
     private final int gapTicks;
+    private final TokenCoordinator parent;
     private final Map<UUID, Set<UUID>> holders = new HashMap<>();
     private final Map<UUID, Long> lastGrant = new HashMap<>();
 
     public TokenCoordinator(int maxHolders, int gapTicks) {
+        this(maxHolders, gapTicks, null);
+    }
+
+    /**
+     * A family pool whose grants also need a token from {@code parent} (one of
+     * the shared pools), so a mixed group never exceeds the server-wide limit.
+     */
+    public TokenCoordinator(int maxHolders, int gapTicks, TokenCoordinator parent) {
         this.maxHolders = Math.max(1, maxHolders);
         this.gapTicks = Math.max(0, gapTicks);
+        this.parent = parent;
     }
 
     /** True if {@link #tryAcquire} would succeed now for a new attacker. */
@@ -32,7 +47,9 @@ public final class TokenCoordinator {
             return false;
         }
         Long last = lastGrant.get(target);
-        return last == null || now - last >= gapTicks;
+        // now < last: a caller on another clock (self tests); never block on it.
+        boolean gapOk = last == null || now < last || now - last >= gapTicks;
+        return gapOk && (parent == null || parent.available(target, now));
     }
 
     /** Grants a token to {@code attacker}; a holder asking again keeps its token. */
@@ -44,6 +61,9 @@ public final class TokenCoordinator {
         if (!available(target, now)) {
             return false;
         }
+        if (parent != null && !parent.tryAcquire(target, attacker, now)) {
+            return false;
+        }
         holders.computeIfAbsent(target, k -> new HashSet<>()).add(attacker);
         lastGrant.put(target, now);
         return true;
@@ -51,6 +71,9 @@ public final class TokenCoordinator {
 
     /** Frees every token the attacker holds (end of attack, stagger, death, unload). */
     public void release(UUID attacker) {
+        if (parent != null) {
+            parent.release(attacker);
+        }
         Iterator<Map.Entry<UUID, Set<UUID>>> it = holders.entrySet().iterator();
         while (it.hasNext()) {
             Set<UUID> set = it.next().getValue();
@@ -83,11 +106,21 @@ public final class TokenCoordinator {
 
     /** Forget a target that left (quit, died, changed world). */
     public void forgetTarget(UUID target) {
+        if (parent != null) {
+            parent.forgetTarget(target);
+        }
         holders.remove(target);
         lastGrant.remove(target);
     }
 
     public void clear() {
+        if (parent != null) {
+            for (Set<UUID> set : holders.values()) {
+                for (UUID attacker : set) {
+                    parent.release(attacker);
+                }
+            }
+        }
         holders.clear();
         lastGrant.clear();
     }
