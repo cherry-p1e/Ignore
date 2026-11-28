@@ -7,6 +7,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import violetarchive.boss.WatcherModule;
 import violetarchive.bound.BoundModule;
 import violetarchive.combat.AttackStrength;
+import violetarchive.combat.BlockableHits;
 import violetarchive.core.ArchiveModule;
 import violetarchive.core.Settings;
 import violetarchive.core.Transients;
@@ -68,6 +69,7 @@ public final class VioletArchivePlugin extends JavaPlugin {
         translations.register();
         getServer().getPluginManager().registerEvents(new Transients(), this);
         getServer().getPluginManager().registerEvents(new AttackStrength(), this);
+        getServer().getPluginManager().registerEvents(new BlockableHits(), this);
         Bukkit.getScheduler().runTaskTimer(this, Transients::prune, 100L, 100L);
         for (ArchiveModule module : modules) {
             module.enable(this);

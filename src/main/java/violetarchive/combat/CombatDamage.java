@@ -16,6 +16,9 @@ import org.bukkit.util.Vector;
  * messages, shields and protection plugins all behave as with vanilla mobs.
  */
 public final class CombatDamage {
+    /** True while a blockable hit is being applied (read by {@link BlockableHits}). */
+    static boolean applyingBlockable;
+
     private CombatDamage() {
     }
 
@@ -34,7 +37,7 @@ public final class CombatDamage {
                 .withCausingEntity(attacker)
                 .withDirectEntity(direct == null ? attacker : direct)
                 .build();
-        victim.damage(amount, source);
+        apply(victim, amount, source, blockable);
     }
 
     /** Hit from a point in space (falling block, shockwave) credited to the attacker. */
@@ -47,7 +50,17 @@ public final class CombatDamage {
                 .withDirectEntity(attacker)
                 .withDamageLocation(from)
                 .build();
-        victim.damage(amount, source);
+        apply(victim, amount, source, blockable);
+    }
+
+    private static void apply(LivingEntity victim, double amount, DamageSource source, boolean blockable) {
+        boolean outer = applyingBlockable;
+        applyingBlockable = blockable;
+        try {
+            victim.damage(amount, source);
+        } finally {
+            applyingBlockable = outer;
+        }
     }
 
     /** Visible, audible shield knock-down with a vanilla-style cooldown overlay. */
