@@ -155,7 +155,8 @@ public final class ForestPreview {
                 case END_ROD -> 0.25;
                 default -> 1.0;
             };
-            if (part == ForestGrower.Part.PURPLE_GLASS) {
+            if (part == ForestGrower.Part.PURPLE_GLASS || part == ForestGrower.Part.CYAN_GLASS
+                    || part == ForestGrower.Part.LIGHT_BLUE_GLASS || part == ForestGrower.Part.TINTED_GLASS) {
                 alpha = 0.6f;
             }
         }
@@ -205,6 +206,14 @@ public final class ForestPreview {
                 case SMALL_BUD, MEDIUM_BUD -> new Color(190, 150, 235);
                 case LARGE_BUD, CLUSTER -> new Color(215, 175, 250);
                 case END_ROD -> new Color(245, 240, 230);
+                case DEEPSLATE -> new Color(80, 80, 84);
+                case BLACKSTONE -> new Color(42, 36, 41);
+                case OBSIDIAN -> new Color(20, 18, 30);
+                case CYAN_GLASS -> new Color(76, 127, 153);
+                case LIGHT_BLUE_GLASS -> new Color(102, 153, 216);
+                case TINTED_GLASS -> new Color(44, 38, 52);
+                case VERDANT_LIGHT -> new Color(229, 244, 228);
+                case PEARL_LIGHT -> new Color(245, 240, 239);
             };
         }
         return shade(c, grain);

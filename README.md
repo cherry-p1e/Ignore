@@ -65,7 +65,7 @@ Light spoilers. The game itself teaches all of this. The [Enemies](#enemies) sec
 
 | Step | What happens | How the game teaches it |
 |---|---|---|
-| 1. Explore the outer End | Look for violet groves (amethyst forest), ruined libraries and towers. | Forest: violet fog, end-rod and purple particles, crystal spires and amethyst-crowned trees. Library: a lectern at the gate. |
+| 1. Explore the outer End | Look for violet groves (amethyst forest), ruined libraries and towers. | Forest: violet and white crystal spires, dark-trunked trees with amethyst and cyan-crystal crowns, glowing froglights and end rods, end-rod, violet and cyan particles. Library: a lectern at the gate. |
 | 2. Forest and shards | Breaking an **amethyst cluster** in the forest always drops a **Resonant Shard**. A **large amethyst bud** drops one 35 % of the time. Fortune adds shards, Silk Touch drops none. Breaking crystals can wake a grove: first the crystals around you hum, then 2-4 **Shardlings** climb out. | An amethyst chime and end-rod sparkle when a shard drops. The hum and purple dust come 1 s before the ambush. |
 | 3. Recipes | Picking up a shard unlocks two shapeless recipes: **Ration** book (book + 2 shards + golden carrot) and **Anima** book (book + 2 shards + ender pearl). Apply them to a shulker box on an anvil. | The vanilla recipe-book toast. The lectern book "The Ledger" names the ingredients. |
 | 4. Library: the courtyard | The **Purpur Watcher** sits on a dais in a 23x23 courtyard. It throws the courtyard's own stones, including your cover pillars, slams the ground when you stay close, and adds a ground wave at half health. | The lectern "The Watcher" by the gate, the telegraph colours (below), a boss bar within 32 blocks. |
@@ -438,11 +438,11 @@ Amethyst forest: this is a populator, not a structure. Past 1024 blocks from the
 
 - skips chunks with an End city nearby;
 - paints the chunk with `violetarchive:amethyst_forest`;
-- lays patches of amethyst with calcite rims and specks on the end stone;
-- grows groves of several tree kinds: tall tapering crystal spires, broad trees with diagonal branches and lumpy amethyst crowns, saplings and crystal tufts, dead and fallen trunks (calcite, tuff and smooth basalt). Groves differ: some are spire fields, others broad canopies, with clearings between thick stands;
+- lays patches of amethyst with calcite rims and specks on the end stone, plus darker tuff/basalt patches and rare obsidian specks;
+- grows groves of several tree kinds, each readable by colour: tall violet-and-white crystal spires; broad trees with dark deepslate trunks, diagonal branches and lumpy crowns of amethyst mixed with cyan, light-blue and tinted glass; saplings and crystal tufts; grey-black dead trunks (blackstone, tuff, basalt) and fallen deepslate logs. Groves differ: some are spire fields, others broad canopies; some canopies are mostly violet, others mostly cyan crystal; clearings lie between thick stands. Pearlescent froglights (rarely verdant ones in cyan crystal) and end rods are points of light;
 - scatters buds, clusters and a few end rods as undergrowth.
 
-The biome has violet fog and end-rod/purple particles, and endermen spawn there.
+The biome has dark, nearly neutral fog (distant trees keep their colours and fade into the black sky), end-rod, violet and cyan particles, and endermen spawn there.
 
 ## Items and enchantments
 

@@ -42,10 +42,20 @@ public final class ForestGrower {
         }
     }
 
-    /** What the forest is made of. Attached parts need a solid block behind their facing. */
+    /**
+     * What the forest is made of: crystal growth on End stone geology.
+     * Pale calcite and amethyst lead; dark stone (deepslate, blackstone,
+     * basalt, tuff, obsidian) gives value contrast; cyan, light-blue and
+     * tinted glass are the cool second crystal hue; pearlescent froglights,
+     * a very rare verdant froglight in cyan crystal and end rods are the
+     * points of light. Attached parts need a solid block behind their facing.
+     */
     public enum Part {
-        CALCITE(true), TUFF(true), SMOOTH_BASALT(true),
+        CALCITE(true), TUFF(true), SMOOTH_BASALT(true), DEEPSLATE(true), BLACKSTONE(true),
+        OBSIDIAN(true),
         AMETHYST(true), BUDDING(true), PURPLE_GLASS(true), CRYING_OBSIDIAN(true),
+        CYAN_GLASS(true), LIGHT_BLUE_GLASS(true), TINTED_GLASS(true),
+        PEARL_LIGHT(true), VERDANT_LIGHT(true),
         SMALL_BUD(false), MEDIUM_BUD(false), LARGE_BUD(false), CLUSTER(false), END_ROD(false);
 
         public final boolean solid;
@@ -55,7 +65,13 @@ public final class ForestGrower {
         }
 
         public boolean attached() {
-            return this == SMALL_BUD || this == MEDIUM_BUD || this == LARGE_BUD || this == CLUSTER;
+            return this == SMALL_BUD || this == MEDIUM_BUD || this == LARGE_BUD || this == CLUSTER
+                    || this == END_ROD;
+        }
+
+        /** Dark bark that light-thorns (end rods) sprout from. */
+        boolean dark() {
+            return this == DEEPSLATE || this == BLACKSTONE || this == SMOOTH_BASALT || this == TUFF;
         }
     }
 
@@ -85,6 +101,9 @@ public final class ForestGrower {
     private static final double[] SCALES = {1.0, 0.8, 0.62};
     private static final long GROVE_SALT = 0x6A09E667F3BCC909L;
     private static final long DENSITY_SALT = 0x3C6EF372FE94F82BL;
+    private static final long TINT_SALT = 0xA54FF53A5F1D36F1L;
+    private static final long PATCH_SALT = 0x510E527FADE682D1L;
+    private static final long LIGHT_SALT = 0x9B05688C2B3E6C1FL;
 
     private final Canvas canvas;
     private final Random random;
@@ -156,6 +175,18 @@ public final class ForestGrower {
             return Species.DEAD;
         }
         return Species.FALLEN;
+    }
+
+    /**
+     * Share of cool cyan crystal in crowns around {@code x, z}, 0.12..0.8.
+     * A slow 56-block noise, so neighbouring groves read as violet stands
+     * with cyan flecks or cyan-glass canopies with amethyst flecks.
+     */
+    double cool(int x, int z) {
+        double n = GroundCover.noise(seed ^ TINT_SALT, x / 56.0, z / 56.0);
+        double t = Math.clamp((n - 0.3) / 0.4, 0.0, 1.0);
+        t = t * t * (3 - 2 * t);
+        return 0.12 + 0.68 * t;
     }
 
     /** Plants one tree of {@code species} at {@code spot}, ignoring spacing (previews and tests). */
@@ -294,6 +325,9 @@ public final class ForestGrower {
             return roll < 0.15 ? Part.TUFF : Part.CALCITE;
         }
         if (t < 0.65) {
+            if (!center && roll > 0.975) {
+                return Part.PEARL_LIGHT;
+            }
             return roll < (center ? 0.35 : 0.2) ? Part.CALCITE : Part.AMETHYST;
         }
         return roll < 0.2 ? Part.BUDDING : roll < 0.27 ? Part.PURPLE_GLASS : Part.AMETHYST;
@@ -305,6 +339,7 @@ public final class ForestGrower {
         int y = spot[1];
         int z = spot[2];
         int trunk = Math.max(3, (int) Math.round((5 + r.nextInt(3)) * scale));
+        double cool = cool(x, z);
         for (int i = 1; i <= trunk + 1; i++) {
             if (!plan.trunk(x, y + i, z, bark(r))) {
                 return;
@@ -313,7 +348,7 @@ public final class ForestGrower {
         if (scale >= 0.8) {
             for (Face side : Face.SIDES) {
                 if (r.nextInt(3) > 0 && plan.solidAt(x + side.dx, y, z + side.dz)) {
-                    plan.put(x + side.dx, y + 1, z + side.dz, r.nextInt(3) == 0 ? Part.SMOOTH_BASALT : Part.CALCITE);
+                    plan.put(x + side.dx, y + 1, z + side.dz, r.nextInt(3) == 0 ? Part.SMOOTH_BASALT : Part.BLACKSTONE);
                 }
             }
         }
@@ -331,11 +366,12 @@ public final class ForestGrower {
             double rx = (1.7 + r.nextDouble() * 1.0) * scale;
             double ry = rx * (0.8 + r.nextDouble() * 0.25);
             double rz = (1.7 + r.nextDouble() * 1.0) * scale;
-            plan.crown(ex, ey + 1, ez, rx, ry, rz, crownSeed + b, r);
+            plan.crown(ex, ey + 1, ez, rx, ry, rz, crownSeed + b, r, cool);
         }
         double top = (2.2 + r.nextDouble() * 1.0) * scale;
-        plan.crown(x, y + trunk + 2, z, top, top * 0.9, top, crownSeed - 1, r);
+        plan.crown(x, y + trunk + 2, z, top, top * 0.9, top, crownSeed - 1, r, cool);
         plan.decorate(r, 0.04, 0.03, 0.16);
+        plan.thorns(r, 0.03);
     }
 
     /** Short stem with a tiny crown, or a crystal tuft on the ground. */
@@ -356,12 +392,12 @@ public final class ForestGrower {
         }
         int stem = 1 + r.nextInt(3);
         for (int i = 1; i <= stem; i++) {
-            if (!plan.trunk(x, y + i, z, Part.CALCITE)) {
+            if (!plan.trunk(x, y + i, z, r.nextInt(3) == 0 ? Part.TUFF : Part.DEEPSLATE)) {
                 return;
             }
         }
         double radius = 1.0 + r.nextDouble() * 0.7;
-        plan.crown(x, y + stem + 1, z, radius, radius * 0.8, radius, r.nextLong(), r);
+        plan.crown(x, y + stem + 1, z, radius, radius * 0.8, radius, r.nextLong(), r, cool(x, z));
         plan.put(x, y + stem + 1, z, Part.BUDDING);
         plan.decorate(r, 0.12, 0.1, 0.2);
     }
@@ -373,7 +409,7 @@ public final class ForestGrower {
         int z = spot[2];
         int height = Math.max(3, (int) Math.round((4 + r.nextInt(4)) * scale));
         for (int i = 1; i <= height; i++) {
-            Part part = i > height - 2 ? Part.SMOOTH_BASALT : r.nextInt(3) == 0 ? Part.TUFF : Part.CALCITE;
+            Part part = i > height - 2 ? Part.SMOOTH_BASALT : r.nextInt(3) == 0 ? Part.TUFF : Part.BLACKSTONE;
             if (!plan.trunk(x, y + i, z, part)) {
                 return;
             }
@@ -384,10 +420,11 @@ public final class ForestGrower {
             int from = y + 2 + r.nextInt(Math.max(1, height - 2));
             int length = 1 + r.nextInt(2);
             for (int k = 1; k <= length; k++) {
-                plan.put(x + side.dx * k, from + k, z + side.dz * k, r.nextBoolean() ? Part.TUFF : Part.SMOOTH_BASALT);
+                plan.put(x + side.dx * k, from + k, z + side.dz * k, r.nextBoolean() ? Part.BLACKSTONE : Part.SMOOTH_BASALT);
             }
         }
         plan.decorate(r, 0.05, 0.08, 0);
+        plan.thorns(r, 0.05);
     }
 
     /** A toppled log lying on the ground, crystals sprouting from its top. */
@@ -397,10 +434,10 @@ public final class ForestGrower {
         int z = spot[2];
         Face dir = Face.SIDES[r.nextInt(4)];
         int length = Math.max(3, (int) Math.round((4 + r.nextInt(4)) * scale));
-        if (!plan.trunk(x, y + 1, z, Part.CALCITE)) {
+        if (!plan.trunk(x, y + 1, z, Part.DEEPSLATE)) {
             return;
         }
-        plan.trunk(x, y + 2, z, r.nextBoolean() ? Part.TUFF : Part.CALCITE);
+        plan.trunk(x, y + 2, z, r.nextBoolean() ? Part.TUFF : Part.SMOOTH_BASALT);
         int gaps = 0;
         for (int k = 2; k < length + 2; k++) {
             int lx = x + dir.dx * k;
@@ -409,20 +446,26 @@ public final class ForestGrower {
                 break;
             }
             double roll = r.nextDouble();
-            Part part = roll < 0.2 ? Part.TUFF : roll < 0.3 ? Part.SMOOTH_BASALT : Part.CALCITE;
+            Part part = roll < 0.25 ? Part.TUFF : roll < 0.4 ? Part.SMOOTH_BASALT : Part.DEEPSLATE;
             if (!plan.free(lx, y + 1, lz)) {
                 break;
             }
             plan.put(lx, y + 1, lz, part);
-            if (r.nextInt(3) == 0) {
-                plan.put(lx, y + 2, lz, r.nextBoolean() ? Part.CLUSTER : Part.MEDIUM_BUD, Face.UP);
+            int top = r.nextInt(6);
+            if (top < 2) {
+                plan.put(lx, y + 2, lz, top == 0 ? Part.CLUSTER : Part.MEDIUM_BUD, Face.UP);
+            } else if (top == 2) {
+                plan.put(lx, y + 2, lz, Part.END_ROD, Face.UP);
             }
         }
         plan.decorate(r, 0.08, 0, 0);
+        plan.thorns(r, 0.02);
     }
 
+    /** Dark bark of broad trees: mostly deepslate, some tuff and blackstone. */
     private static Part bark(Random r) {
-        return r.nextInt(8) == 0 ? Part.TUFF : Part.CALCITE;
+        int roll = r.nextInt(10);
+        return roll < 2 ? Part.TUFF : roll < 3 ? Part.BLACKSTONE : Part.DEEPSLATE;
     }
 
     // ------------------------------------------------------------- undergrowth
@@ -635,10 +678,13 @@ public final class ForestGrower {
 
         /**
          * A lumpy ellipsoid crown, flatter underneath, eroded by smooth noise
-         * and hollow inside. Mostly amethyst with sparse glass, budding
-         * amethyst and crying obsidian.
+         * and hollow inside. Smooth 3D patches split it into amethyst (with
+         * sparse purple glass, budding amethyst and crying obsidian) and cool
+         * crystal (cyan, light-blue and tinted glass); {@code cool} is roughly
+         * the cyan share. A few shell blocks are pearlescent froglights, very
+         * rarely a verdant one glowing inside cyan crystal.
          */
-        void crown(int cx, int cy, int cz, double rx, double ry, double rz, long lumps, Random r) {
+        void crown(int cx, int cy, int cz, double rx, double ry, double rz, long lumps, Random r, double cool) {
             int reachX = (int) Math.ceil(rx * 1.1);
             int reachY = (int) Math.ceil(ry * 1.1);
             int reachZ = (int) Math.ceil(rz * 1.1);
@@ -663,10 +709,20 @@ public final class ForestGrower {
                             continue;
                         }
                         double roll = r.nextDouble();
-                        Part part = roll < 0.05 ? Part.PURPLE_GLASS
-                                : roll < 0.08 ? Part.BUDDING
-                                : roll < 0.09 ? Part.CRYING_OBSIDIAN
-                                : Part.AMETHYST;
+                        boolean cyan = noise3(lumps ^ PATCH_SALT, x / 2.6, y / 2.6, z / 2.6) < cool;
+                        Part part;
+                        if (d > edge * 0.6 && hash(lumps ^ LIGHT_SALT, x, y, z) < 0.02) {
+                            part = cyan && hash(lumps, x, z, y) < 0.3 ? Part.VERDANT_LIGHT : Part.PEARL_LIGHT;
+                        } else if (cyan) {
+                            part = roll < 0.18 ? Part.TINTED_GLASS
+                                    : roll < 0.45 ? Part.LIGHT_BLUE_GLASS
+                                    : Part.CYAN_GLASS;
+                        } else {
+                            part = roll < 0.05 ? Part.PURPLE_GLASS
+                                    : roll < 0.08 ? Part.BUDDING
+                                    : roll < 0.09 ? Part.CRYING_OBSIDIAN
+                                    : Part.AMETHYST;
+                        }
                         put(x, y, z, part);
                     }
                 }
@@ -697,6 +753,23 @@ public final class ForestGrower {
                         continue;
                     }
                     put(x, y, z, randomBud(r), face);
+                }
+            }
+        }
+
+        /** End rods jutting like thorns of light from the open sides of planned dark bark. */
+        void thorns(Random r, double chance) {
+            List<int[]> bark = new ArrayList<>();
+            for (int[] block : blocks.values()) {
+                if (Part.values()[block[3]].dark()) {
+                    bark.add(block);
+                }
+            }
+            for (int[] block : bark) {
+                for (Face face : Face.SIDES) {
+                    if (r.nextDouble() < chance) {
+                        put(block[0] + face.dx, block[1], block[2] + face.dz, Part.END_ROD, face);
+                    }
                 }
             }
         }

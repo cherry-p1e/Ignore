@@ -24,11 +24,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  */
 public final class AmethystForestPopulator extends BlockPopulator {
     /** What the forest grows; a column topped by these may hide end stone below. */
-    private static final Set<Material> GROWN = EnumSet.of(
-            Material.CALCITE, Material.TUFF, Material.SMOOTH_BASALT, Material.AMETHYST_BLOCK,
-            Material.BUDDING_AMETHYST, Material.PURPLE_STAINED_GLASS, Material.CRYING_OBSIDIAN,
-            Material.SMALL_AMETHYST_BUD, Material.MEDIUM_AMETHYST_BUD, Material.LARGE_AMETHYST_BUD,
-            Material.AMETHYST_CLUSTER, Material.END_ROD, Material.CHORUS_PLANT, Material.CHORUS_FLOWER);
+    private static final Set<Material> GROWN = grown();
     /** How far under a column's top to look through trees for the ground. */
     private static final int TREE_DEPTH = 24;
     /** Column scan step; End island tops are much thicker than this. */
@@ -40,8 +36,8 @@ public final class AmethystForestPopulator extends BlockPopulator {
 
     private final JavaPlugin plugin;
     private final Biome biome;
-    private final BlockData calcite;
-    private final BlockData amethyst;
+    /** Block data per {@link GroundCover.Cover}; null keeps the end stone. */
+    private final BlockData[] covers;
     /** Block data per {@link ForestGrower.Part} and {@link ForestGrower.Face}. */
     private final BlockData[][] parts;
     private final AtomicBoolean warned = new AtomicBoolean();
@@ -49,8 +45,12 @@ public final class AmethystForestPopulator extends BlockPopulator {
     public AmethystForestPopulator(JavaPlugin plugin) {
         this.plugin = plugin;
         this.biome = ForestBiome.biome();
-        this.calcite = Material.CALCITE.createBlockData();
-        this.amethyst = Material.AMETHYST_BLOCK.createBlockData();
+        GroundCover.Cover[] kinds = GroundCover.Cover.values();
+        this.covers = new BlockData[kinds.length];
+        for (GroundCover.Cover cover : kinds) {
+            ForestGrower.Part part = groundPart(cover);
+            covers[cover.ordinal()] = part == null ? null : material(part).createBlockData();
+        }
         ForestGrower.Part[] all = ForestGrower.Part.values();
         ForestGrower.Face[] faces = ForestGrower.Face.values();
         this.parts = new BlockData[all.length][faces.length];
@@ -66,11 +66,38 @@ public final class AmethystForestPopulator extends BlockPopulator {
         }
     }
 
+    private static Set<Material> grown() {
+        Set<Material> set = EnumSet.of(Material.CHORUS_PLANT, Material.CHORUS_FLOWER);
+        for (ForestGrower.Part part : ForestGrower.Part.values()) {
+            set.add(material(part));
+        }
+        return set;
+    }
+
+    private static ForestGrower.Part groundPart(GroundCover.Cover cover) {
+        return switch (cover) {
+            case END_STONE -> null;
+            case CALCITE -> ForestGrower.Part.CALCITE;
+            case AMETHYST -> ForestGrower.Part.AMETHYST;
+            case TUFF -> ForestGrower.Part.TUFF;
+            case BASALT -> ForestGrower.Part.SMOOTH_BASALT;
+            case OBSIDIAN -> ForestGrower.Part.OBSIDIAN;
+        };
+    }
+
     private static Material material(ForestGrower.Part part) {
         return switch (part) {
             case CALCITE -> Material.CALCITE;
             case TUFF -> Material.TUFF;
             case SMOOTH_BASALT -> Material.SMOOTH_BASALT;
+            case DEEPSLATE -> Material.DEEPSLATE;
+            case BLACKSTONE -> Material.BLACKSTONE;
+            case OBSIDIAN -> Material.OBSIDIAN;
+            case CYAN_GLASS -> Material.CYAN_STAINED_GLASS;
+            case LIGHT_BLUE_GLASS -> Material.LIGHT_BLUE_STAINED_GLASS;
+            case TINTED_GLASS -> Material.TINTED_GLASS;
+            case VERDANT_LIGHT -> Material.VERDANT_FROGLIGHT;
+            case PEARL_LIGHT -> Material.PEARLESCENT_FROGLIGHT;
             case AMETHYST -> Material.AMETHYST_BLOCK;
             case BUDDING -> Material.BUDDING_AMETHYST;
             case PURPLE_GLASS -> Material.PURPLE_STAINED_GLASS;
@@ -107,10 +134,9 @@ public final class AmethystForestPopulator extends BlockPopulator {
                 if (y == ColumnScan.NONE) {
                     continue;
                 }
-                switch (GroundCover.at(worldInfo.getSeed(), x, z)) {
-                    case CALCITE -> region.setBlockData(x, y, z, calcite.clone());
-                    case AMETHYST -> region.setBlockData(x, y, z, amethyst.clone());
-                    case END_STONE -> { }
+                BlockData cover = covers[GroundCover.at(worldInfo.getSeed(), x, z).ordinal()];
+                if (cover != null) {
+                    region.setBlockData(x, y, z, cover.clone());
                 }
                 if (region.isInRegion(x, y + 1, z) && region.getType(x, y + 1, z).isAir()) {
                     surface.add(new int[] {x, y, z});

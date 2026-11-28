@@ -5,19 +5,30 @@ package violetarchive.world.forest;
  * patches instead of a rigid checkerboard. Most ground stays end stone.
  * Amethyst fills the densest spots, ringed by a thin calcite rim that frays
  * into scattered calcite specks towards the end stone, so there are no large
- * bright calcite fields. Deterministic per world seed and position, so
- * neighbouring chunks join seamlessly.
+ * bright calcite fields. A second, independent noise lays darker rock where
+ * the island's deeper stone shows through: tuff patches flecked with smooth
+ * basalt, fraying into tuff specks, and rare obsidian specks dot the open
+ * end stone, so the floor is not pale everywhere. Deterministic per
+ * world seed and position, so neighbouring chunks join seamlessly.
  */
 public final class GroundCover {
-    public enum Cover { END_STONE, CALCITE, AMETHYST }
+    public enum Cover { END_STONE, CALCITE, AMETHYST, TUFF, BASALT, OBSIDIAN }
 
     /** Noise above this is amethyst. */
     static final double AMETHYST = 0.68;
     /** Solid calcite rim around amethyst. */
     static final double RIM = 0.61;
     /** Scattered calcite specks fade out below the rim down to here. */
-    static final double SPECKS = 0.52;
+    static final double SPECKS = 0.55;
     private static final long SPECK_SALT = 0x2545F4914F6CDD1DL;
+    /** Dark noise above this is a tuff/basalt patch. */
+    static final double DARK = 0.65;
+    /** Tuff specks fade out below the dark patches down to here. */
+    static final double DARK_SPECKS = 0.58;
+    /** Chance of an obsidian speck on open end stone. */
+    static final double OBSIDIAN = 0.012;
+    private static final long DARK_SALT = 0x1F83D9ABFB41BD6BL;
+    private static final long DARK_FINE_SALT = 0x5BE0CD19137E2179L;
 
     private GroundCover() {
     }
@@ -32,9 +43,25 @@ public final class GroundCover {
         }
         if (n > SPECKS) {
             double fray = (n - SPECKS) / (RIM - SPECKS);
-            return hash(seed ^ SPECK_SALT, x, z) < fray * 0.8 ? Cover.CALCITE : Cover.END_STONE;
+            if (hash(seed ^ SPECK_SALT, x, z) < fray * 0.8) {
+                return Cover.CALCITE;
+            }
         }
-        return Cover.END_STONE;
+        return dark(seed, x, z);
+    }
+
+    /** What lies on ground the amethyst patches left as end stone. */
+    private static Cover dark(long seed, int x, int z) {
+        double d = 0.7 * noise(seed ^ DARK_SALT, x / 9.0, z / 9.0)
+                + 0.3 * noise(seed ^ DARK_FINE_SALT, x / 3.0, z / 3.0);
+        double speck = hash(seed ^ DARK_SALT, x, z);
+        if (d > DARK) {
+            return speck < 0.2 ? Cover.BASALT : Cover.TUFF;
+        }
+        if (d > DARK_SPECKS && speck < (d - DARK_SPECKS) / (DARK - DARK_SPECKS) * 0.7) {
+            return Cover.TUFF;
+        }
+        return speck > 1 - OBSIDIAN ? Cover.OBSIDIAN : Cover.END_STONE;
     }
 
     /** Smooth value noise in 0..1. */

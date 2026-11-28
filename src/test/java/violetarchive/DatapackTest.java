@@ -50,10 +50,12 @@ class DatapackTest {
         String biome = text("/pack/data/violetarchive/worldgen/biome/amethyst_forest.json");
         assertTrue(biome.contains("\"features\": []"));
         assertTrue(biome.contains("minecraft:enderman"));
-        assertTrue(biome.contains("#4A3270"));
+        assertTrue(biome.contains("#24262C"), "dark desaturated fog, not a lavender wash");
+        assertFalse(biome.contains("#4A3270"));
         assertTrue(biome.contains("\"has_precipitation\": false"));
         assertTrue(biome.contains("end_rod"));
         assertTrue(biome.contains("0.60"));
+        assertTrue(biome.contains("0.78"), "teal motes beside the violet ones");
         assertFalse(biome.contains("sky_light_level"));
     }
 

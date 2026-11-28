@@ -117,6 +117,9 @@ final class PreviewWorld {
                 switch (GroundCover.at(seed, x, z)) {
                     case CALCITE -> put(x, y, z, PART + ForestGrower.Part.CALCITE.ordinal(), 0);
                     case AMETHYST -> put(x, y, z, PART + ForestGrower.Part.AMETHYST.ordinal(), 0);
+                    case TUFF -> put(x, y, z, PART + ForestGrower.Part.TUFF.ordinal(), 0);
+                    case BASALT -> put(x, y, z, PART + ForestGrower.Part.SMOOTH_BASALT.ordinal(), 0);
+                    case OBSIDIAN -> put(x, y, z, PART + ForestGrower.Part.OBSIDIAN.ordinal(), 0);
                     case END_STONE -> { }
                 }
                 if (get(x, y + 1, z) == AIR) {

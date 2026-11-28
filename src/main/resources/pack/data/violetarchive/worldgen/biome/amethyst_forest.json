@@ -15,7 +15,7 @@
       },
       "modifier": "overlay"
     },
-    "minecraft:visual/ambient_light_color": "#2C1A40",
+    "minecraft:visual/ambient_light_color": "#28323A",
     "minecraft:visual/ambient_particles": {
       "argument": [
         {
@@ -30,16 +30,24 @@
             "color": [0.60, 0.36, 0.75],
             "scale": 0.55
           },
-          "probability": 0.018
+          "probability": 0.010
+        },
+        {
+          "particle": {
+            "type": "minecraft:dust",
+            "color": [0.30, 0.78, 0.74],
+            "scale": 0.5
+          },
+          "probability": 0.006
         }
       ],
       "modifier": "append"
     },
-    "minecraft:visual/block_light_tint": "#F0E2FF",
-    "minecraft:visual/fog_color": "#4A3270",
-    "minecraft:visual/fog_end_distance": 72,
-    "minecraft:visual/fog_start_distance": 20,
-    "minecraft:visual/sky_light_color": "#E7D9FF",
+    "minecraft:visual/block_light_tint": "#FFF1E0",
+    "minecraft:visual/fog_color": "#24262C",
+    "minecraft:visual/fog_end_distance": 120,
+    "minecraft:visual/fog_start_distance": 36,
+    "minecraft:visual/sky_light_color": "#E2E6F0",
     "minecraft:visual/sky_light_factor": 1.0
   },
   "carvers": [],
