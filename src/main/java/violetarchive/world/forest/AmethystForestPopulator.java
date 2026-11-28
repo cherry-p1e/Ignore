@@ -93,8 +93,11 @@ public final class AmethystForestPopulator extends BlockPopulator {
                 if (y == ColumnScan.NONE) {
                     continue;
                 }
-                BlockData cover = Math.floorMod(x + z, 2) == 0 ? calcite : amethyst;
-                region.setBlockData(x, y, z, cover.clone());
+                switch (GroundCover.at(worldInfo.getSeed(), x, z)) {
+                    case CALCITE -> region.setBlockData(x, y, z, calcite.clone());
+                    case AMETHYST -> region.setBlockData(x, y, z, amethyst.clone());
+                    case END_STONE -> { }
+                }
                 if (region.isInRegion(x, y + 1, z) && region.getType(x, y + 1, z).isAir()) {
                     surface.add(new int[] {x, y, z});
                 }
@@ -202,7 +205,7 @@ public final class AmethystForestPopulator extends BlockPopulator {
                     if (!region.getType(placeX, at, placeZ).isAir()) {
                         continue;
                     }
-                    BlockData cover = Math.floorMod(placeX + placeZ, 2) == 0 ? amethyst : calcite;
+                    BlockData cover = random.nextInt(5) == 0 ? calcite : amethyst;
                     region.setBlockData(placeX, at, placeZ, cover.clone());
                     grown.add(new int[] {placeX, at, placeZ});
                 }
