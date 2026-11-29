@@ -180,6 +180,17 @@ final class PreviewWorld {
                 }
                 put(x, y, z, PART + part.ordinal(), facing.ordinal());
             }
+
+            @Override
+            public void ground(int x, int y, int z, ForestGrower.Part part) {
+                if (!inBounds(x, y, z)) {
+                    outOfRegionWrite = true;
+                    return;
+                }
+                if (get(x, y, z) == END_STONE) {
+                    put(x, y, z, PART + part.ordinal(), 0);
+                }
+            }
         };
     }
 }

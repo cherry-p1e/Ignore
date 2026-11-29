@@ -178,6 +178,13 @@ public final class AmethystForestPopulator extends BlockPopulator {
                 region.setBlockData(x, y, z, parts[part.ordinal()][facing.ordinal()].clone());
             }
         }
+
+        @Override
+        public void ground(int x, int y, int z, ForestGrower.Part part) {
+            if (region.isInRegion(x, y, z) && region.getType(x, y, z) == Material.END_STONE) {
+                region.setBlockData(x, y, z, parts[part.ordinal()][ForestGrower.Face.UP.ordinal()].clone());
+            }
+        }
     }
 
     /**

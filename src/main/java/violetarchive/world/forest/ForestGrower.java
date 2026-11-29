@@ -84,6 +84,13 @@ public final class ForestGrower {
         boolean isSolid(int x, int y, int z);
 
         void set(int x, int y, int z, Part part, Face facing);
+
+        /**
+         * Darkens bare ground: replaces the block at {@code (x, y, z)} with
+         * {@code part} only if it is plain end stone (never a tree, a crystal
+         * or ground cover). Used for the shade under crowns.
+         */
+        void ground(int x, int y, int z, Part part);
     }
 
     /**
@@ -122,12 +129,16 @@ public final class ForestGrower {
     private static final long TINT_SALT = 0xA54FF53A5F1D36F1L;
     private static final long PATCH_SALT = 0x510E527FADE682D1L;
     private static final long LIGHT_SALT = 0x9B05688C2B3E6C1FL;
+    private static final long SHADE_SALT = 0x428A2F98D728AE22L;
+    private static final long DRIFT_SALT = 0x7137449123EF65CDL;
 
     private final Canvas canvas;
     private final Random random;
     private final long seed;
     private final List<int[]> planted = new ArrayList<>();
     private final Map<Species, Integer> grown = new HashMap<>();
+    /** The tree being planted is its group's hero: tallest of its kind, and broad ones buttressed. */
+    private boolean hero;
 
     public ForestGrower(Canvas canvas, Random random, long seed) {
         this.canvas = canvas;
@@ -153,6 +164,7 @@ public final class ForestGrower {
         }
         List<int[]> spots = new ArrayList<>(surface);
         Collections.shuffle(spots, random);
+        group(spots);
         int[] mid = surface.get(surface.size() / 2);
         double density = GroundCover.noise(seed ^ DENSITY_SALT, mid[0] / 40.0, mid[2] / 40.0);
         int wanted = 2 + (int) Math.round(density * 3) + random.nextInt(2);
@@ -162,11 +174,12 @@ public final class ForestGrower {
         int big = 0;
         int saplings = 0;
         int tries = 0;
+        boolean first = true;
         for (int[] spot : spots) {
             if ((trees >= wanted && saplings >= saplingsWanted) || tries > 80) {
                 break;
             }
-            Species species = pick(spot[0], spot[2]);
+            Species species = first ? heroPick(spot[0], spot[2]) : pick(spot[0], spot[2]);
             if (species.big && big >= bigWanted) {
                 species = species == Species.BROAD ? Species.YOUNG : Species.SAPLING;
             }
@@ -183,7 +196,10 @@ public final class ForestGrower {
                 continue;
             }
             tries++;
+            hero = first;
+            first = false;
             Species done = plant(species, spot);
+            hero = false;
             if (done == Species.SAPLING) {
                 saplings++;
             } else if (done != null) {
@@ -192,6 +208,37 @@ public final class ForestGrower {
             }
         }
         undergrowth(surface);
+    }
+
+    /**
+     * Orders the shuffled spots so that a chunk's trees stand as one group
+     * instead of evenly spread: the first usable spot is the group's hero
+     * tree, and the rest follow by distance from it (with jitter), so the
+     * younger trees and saplings come up around their parent and the far
+     * side of the chunk stays an open clearing when the stand is thin.
+     */
+    private void group(List<int[]> spots) {
+        int[] anchor = spots.get(0);
+        for (int[] spot : spots) {
+            if (!voidEdge(spot[0], spot[1], spot[2])) {
+                anchor = spot;
+                break;
+            }
+        }
+        Map<int[], Double> order = new HashMap<>();
+        for (int[] spot : spots) {
+            double dx = spot[0] - anchor[0];
+            double dz = spot[2] - anchor[2];
+            order.put(spot, Math.sqrt(dx * dx + dz * dz) + random.nextDouble() * 5);
+        }
+        order.put(anchor, -1.0);
+        spots.sort((a, b) -> Double.compare(order.get(a), order.get(b)));
+    }
+
+    /** The group's hero: always a big tree, spire or broad by the grove noise. */
+    Species heroPick(int x, int z) {
+        double g = GroundCover.noise(seed ^ GROVE_SALT, x / 36.0, z / 36.0);
+        return random.nextDouble() < 0.15 + 0.7 * g ? Species.SPIRE : Species.BROAD;
     }
 
     /** True if everything within {@code reach} of {@code spot}, up to the tallest tree top, is inside the region. */
@@ -208,7 +255,7 @@ public final class ForestGrower {
         double young = 0.10 + 0.12 * (1 - g);
         double sapling = 0.24;
         double dead = 0.07;
-        double fallen = 0.07;
+        double fallen = 0.1;
         double roll = random.nextDouble() * (spire + broad + young + sapling + dead + fallen);
         if ((roll -= spire) < 0) {
             return Species.SPIRE;
@@ -283,13 +330,61 @@ public final class ForestGrower {
                 if (plan.clipped) {
                     continue;
                 }
+                plan.prune();
                 plan.commit();
+                shade(plan, spot);
                 planted.add(new int[] {spot[0], spot[2], (int) Math.ceil(kind.radius * scale)});
                 grown.merge(kind, 1, Integer::sum);
                 return kind;
             }
         }
         return null;
+    }
+
+    /**
+     * Darker ground under a committed tree's crown: tuff (smooth basalt
+     * near the trunk) on bare end stone, in noisy patches that are densest
+     * under the middle of each clump and fray at its rim, so the canopy
+     * reads on the floor as a shadow instead of a stencil.
+     */
+    private void shade(Plan plan, int[] spot) {
+        if (plan.canopy.isEmpty()) {
+            return;
+        }
+        Map<Long, Double> cover = new HashMap<>();
+        for (double[] c : plan.canopy) {
+            int reach = (int) Math.ceil(c[2] * 1.2);
+            for (int dx = -reach; dx <= reach; dx++) {
+                for (int dz = -reach; dz <= reach; dz++) {
+                    int x = (int) Math.floor(c[0]) + dx;
+                    int z = (int) Math.floor(c[1]) + dz;
+                    double d = Math.hypot(x + 0.5 - c[0], z + 0.5 - c[1]) / (c[2] * 1.2);
+                    if (d < 1) {
+                        cover.merge(((long) x << 32) | (z & 0xFFFFFFFFL), 1 - d * d, Math::max);
+                    }
+                }
+            }
+        }
+        for (Map.Entry<Long, Double> e : cover.entrySet()) {
+            int x = (int) (e.getKey() >> 32);
+            int z = (int) (long) e.getKey().intValue();
+            double n = GroundCover.noise(seed ^ SHADE_SALT, x / 3.0, z / 3.0);
+            if (e.getValue() < 0.25 || n > 0.1 + 0.6 * e.getValue()) {
+                continue;
+            }
+            for (int y = spot[1] + 2; y >= spot[1] - 3; y--) {
+                if (!canvas.inBounds(x, y, z)) {
+                    break;
+                }
+                if (!canvas.isAir(x, y, z)) {
+                    if (canvas.inBounds(x, y + 1, z) && canvas.isAir(x, y + 1, z)) {
+                        double near = Math.hypot(x - spot[0], z - spot[2]);
+                        canvas.ground(x, y, z, near < 4 && hash(seed, x, y, z) < 0.45 ? Part.SMOOTH_BASALT : Part.TUFF);
+                    }
+                    break;
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------- species
@@ -302,10 +397,10 @@ public final class ForestGrower {
         int x = spot[0];
         int y = spot[1];
         int z = spot[2];
-        int height = Math.max(7, (int) Math.round((14 + r.nextInt(13)) * scale));
+        int height = Math.max(7, (int) Math.round((hero ? 21 + r.nextInt(6) : 14 + r.nextInt(11)) * scale));
         double base = 2.0 + 1.5 * Math.clamp((height - 12) / 14.0, 0.0, 1.0);
         Face lean = Face.SIDES[r.nextInt(4)];
-        int leanEvery = r.nextBoolean() ? Math.max(4, height / 3 + r.nextInt(Math.max(1, height / 3))) : Integer.MAX_VALUE;
+        int leanEvery = Math.max(4, height / 4 + r.nextInt(Math.max(1, height / 4)));
         int cx = x;
         int cz = z;
         if (!plan.trunk(x, y + 1, z, Part.CALCITE)) {
@@ -338,10 +433,13 @@ public final class ForestGrower {
         int[] tip = core[height - 1];
         plan.put(tip[0], tip[1] + 1, tip[2], Part.CLUSTER, Face.UP);
         int shards = height / 4 + r.nextInt(2);
+        double turn = r.nextDouble() * Math.PI * 2;
         for (int s = 0; s < shards; s++) {
-            int[] from = core[(int) (height * (0.3 + 0.55 * r.nextDouble()))];
-            int dx = r.nextInt(3) - 1;
-            int dz = r.nextInt(3) - 1;
+            double level = 0.3 + 0.55 * (s + r.nextDouble()) / shards;
+            int[] from = core[Math.min(height - 1, (int) (height * level))];
+            double angle = turn + s * GOLDEN;
+            int dx = (int) Math.round(Math.cos(angle) * 1.4);
+            int dz = (int) Math.round(Math.sin(angle) * 1.4);
             if (dx == 0 && dz == 0) {
                 dx = 1;
             }
@@ -406,22 +504,34 @@ public final class ForestGrower {
         return roll < 0.2 ? Part.BUDDING : roll < 0.27 ? Part.PURPLE_GLASS : Part.AMETHYST;
     }
 
+    /** The golden angle: limbs this far apart around a trunk never line up. */
+    private static final double GOLDEN = Math.PI * (3 - Math.sqrt(5));
+
     /**
-     * A massive crystal tree: a 2x2 dark trunk (a third of them buttressed
-     * to about 4x4 at the foot) with wide roots, two tiers of thick
-     * diagonal branches and a big lumpy, half-hollow crown on each branch
-     * end and on top.
+     * A massive crystal tree, built against the lollipop look: a 2x2 dark
+     * trunk (a third of them buttressed to about 4x4 at the foot) that leans
+     * a little in one direction and ends in a thinner leader; wide roots;
+     * 4-6 limbs at different heights, spaced by the golden angle, the low
+     * ones long and flat, the high ones short and steep, each forking; and
+     * flattened crystal clumps only at the limb tips, with sky between them,
+     * darker underneath.
      */
     private void broad(Plan plan, Random r, int[] spot, double scale) {
         int x = spot[0];
         int y = spot[1];
         int z = spot[2];
         double cool = cool(x, z);
-        int trunk = Math.max(7, (int) Math.round((9 + r.nextInt(6)) * scale));
-        boolean massive = scale >= 0.95 && r.nextInt(3) == 0;
-        for (int i = 1; i <= trunk + 1; i++) {
+        int trunk = Math.max(8, (int) Math.round((hero ? 13 + r.nextInt(2) : 11 + r.nextInt(4)) * scale));
+        boolean massive = scale >= 0.95 && (hero || r.nextInt(3) == 0);
+        double leanAngle = r.nextDouble() * Math.PI * 2;
+        double leanRate = 0.07 + r.nextDouble() * 0.07;
+        double leanX = Math.cos(leanAngle) * leanRate;
+        double leanZ = Math.sin(leanAngle) * leanRate;
+        for (int i = 1; i <= trunk; i++) {
+            int ox = (int) Math.round(leanX * Math.max(0, i - 3));
+            int oz = (int) Math.round(leanZ * Math.max(0, i - 3));
             for (int[] c : CORE2) {
-                if (!plan.core(x + c[0], y, i, z + c[1], bark(r))) {
+                if (!plan.core(x + c[0] + ox, y, i, z + c[1] + oz, bark(r))) {
                     return;
                 }
             }
@@ -437,45 +547,57 @@ public final class ForestGrower {
                 plan.put(x + c[0], y + i, z + c[1], part);
             }
         }
-        double mx = x + 0.5;
-        double mz = z + 0.5;
-        roots(plan, r, mx, y, mz, massive ? 6 + r.nextInt(3) : 4 + r.nextInt(3), massive ? 2.5 : 1.6, massive ? 5 : 4);
+        double mx = x + 1.0;
+        double mz = z + 1.0;
+        roots(plan, r, mx - 0.5, y, mz - 0.5, massive ? 6 + r.nextInt(3) : 4 + r.nextInt(3), massive ? 2.5 : 1.6, massive ? 5 : 4);
         long crownSeed = r.nextLong();
-        int branches = scale >= 0.95 ? 3 + r.nextInt(3) : 3;
+        int limbs = (scale >= 0.95 ? 4 + r.nextInt(2) : 4) + (massive ? 1 : 0);
         double turn = r.nextDouble() * Math.PI * 2;
-        for (int b = 0; b < branches; b++) {
-            double angle = turn + b * Math.PI * 2 / branches + (r.nextDouble() - 0.5) * 0.8;
-            double cos = Math.cos(angle);
-            double sin = Math.sin(angle);
-            boolean low = b % 2 == 1;
-            int from = low ? (int) (trunk * 0.55) + r.nextInt(2) : trunk - 2 - r.nextInt(2);
-            int length = (int) Math.round((low ? 4 + r.nextInt(4) : 3 + r.nextInt(4)) * scale);
-            int sx = cos >= 0 ? x + 1 : x;
-            int sz = sin >= 0 ? z + 1 : z;
-            int ex = (int) Math.round(mx + cos * (length + 1));
-            int ez = (int) Math.round(mz + sin * (length + 1));
-            int ey = y + from + Math.max(2, (int) Math.round(length * (0.55 + r.nextDouble() * 0.45)));
-            plan.branch(sx, y + from, sz, ex, ey, ez, r, 0.5);
-            double rx = (2.8 + r.nextDouble() * 1.4) * scale;
-            double ry = rx * (0.7 + r.nextDouble() * 0.25);
-            double rz = (2.8 + r.nextDouble() * 1.4) * scale;
-            plan.crown(ex, ey + 1, ez, rx, ry, rz, crownSeed + b, r, cool);
+        for (int k = 0; k < limbs; k++) {
+            double up = k / (double) (limbs - 1);
+            double at = trunk * (0.5 + 0.45 * (k + 0.2 + 0.6 * r.nextDouble()) / limbs);
+            double yaw = turn + k * GOLDEN + (r.nextDouble() - 0.5) * 0.3;
+            double length = (8.4 - 4.4 * up) * (0.85 + 0.3 * r.nextDouble()) * scale;
+            double rise = 0.25 + 0.55 * up + 0.1 * r.nextDouble();
+            double sx = mx + leanX * Math.max(0, at - 3);
+            double sz = mz + leanZ * Math.max(0, at - 3);
+            double clump = (2.2 + 0.9 * r.nextDouble()) * scale;
+            int forks = length >= 6.5 && massive ? 2 : length >= 3 ? 1 : 0;
+            plan.bough(sx, y + at, sz, yaw, rise, length, forks, k == 0 ? 0.5 : 0.3, clump, crownSeed + k, r, cool);
         }
-        double top = (4.2 + r.nextDouble() * 1.3) * scale;
-        plan.crown(x + r.nextInt(2), y + trunk + 2, z + r.nextInt(2), top, top * 0.85, top, crownSeed - 1, r, cool);
+        double topX = mx + leanX * (trunk - 3) - 0.5;
+        double topZ = mz + leanZ * (trunk - 3) - 0.5;
+        int leader = 2 + r.nextInt(2);
+        plan.limb(topX, y + trunk, topZ, topX + leanX * 4 * leader, y + trunk + leader, topZ + leanZ * 4 * leader, 0, r);
+        double top = (2.3 + r.nextDouble() * 0.8) * scale;
+        plan.clump(topX + leanX * 4 * leader, y + trunk + leader + top * 0.4, topZ + leanZ * 4 * leader,
+                top, top * 0.6, top * (0.85 + 0.3 * r.nextDouble()), crownSeed - 1, r, cool);
+        plan.scatter(r, mx, y, mz, 2.5, 6.5, 0.32);
         plan.decorate(r, 0.04, 0.03, 0.16);
         plan.thorns(r, 0.02);
     }
 
-    /** A young crystal tree: the size between a sapling and a full broad tree, one block thick. */
+    /**
+     * A young crystal tree, between a sapling and a full broad tree: a one
+     * block trunk with a slight lean, 2-3 limbs at different heights by the
+     * golden angle and small flattened clumps at their tips and on top.
+     */
     private void young(Plan plan, Random r, int[] spot, double scale) {
         int x = spot[0];
         int y = spot[1];
         int z = spot[2];
-        int trunk = Math.max(3, (int) Math.round((5 + r.nextInt(4)) * scale));
+        int trunk = Math.max(4, (int) Math.round((6 + r.nextInt(4)) * scale));
         double cool = cool(x, z);
-        for (int i = 1; i <= trunk + 1; i++) {
-            if (!plan.trunk(x, y + i, z, bark(r))) {
+        double leanAngle = r.nextDouble() * Math.PI * 2;
+        double leanX = Math.cos(leanAngle) * 0.12;
+        double leanZ = Math.sin(leanAngle) * 0.12;
+        for (int i = 1; i <= trunk; i++) {
+            int ox = (int) Math.round(leanX * Math.max(0, i - 2));
+            int oz = (int) Math.round(leanZ * Math.max(0, i - 2));
+            if (i > 1 && (ox != 0 || oz != 0)) {
+                plan.put(x + ox, y + i - 1, z + oz, bark(r));
+            }
+            if (!plan.trunk(x + ox, y + i, z + oz, bark(r))) {
                 return;
             }
         }
@@ -483,23 +605,24 @@ public final class ForestGrower {
             roots(plan, r, x, y, z, 3 + r.nextInt(2), 1.0, 2);
         }
         long crownSeed = r.nextLong();
-        int branches = scale >= 0.8 ? 2 + r.nextInt(2) : 2;
+        int limbs = scale >= 0.8 ? 2 + r.nextInt(2) : 2;
         double turn = r.nextDouble() * Math.PI * 2;
-        for (int b = 0; b < branches; b++) {
-            double angle = turn + b * Math.PI * 2 / branches + (r.nextDouble() - 0.5) * 0.9;
-            int from = Math.max(2, trunk - 1 - r.nextInt(2) - (b % 2));
-            int length = Math.max(1, (int) Math.round((2 + r.nextInt(3)) * scale));
-            int ex = x + (int) Math.round(Math.cos(angle) * length);
-            int ez = z + (int) Math.round(Math.sin(angle) * length);
-            int ey = y + from + Math.max(1, (int) Math.round(length * (0.6 + r.nextDouble() * 0.5)));
-            plan.branch(x, y + from, z, ex, ey, ez, r, 0);
-            double rx = (1.8 + r.nextDouble() * 1.0) * scale;
-            double ry = rx * (0.8 + r.nextDouble() * 0.25);
-            double rz = (1.8 + r.nextDouble() * 1.0) * scale;
-            plan.crown(ex, ey + 1, ez, rx, ry, rz, crownSeed + b, r, cool);
+        for (int k = 0; k < limbs; k++) {
+            double up = limbs == 1 ? 1 : k / (double) (limbs - 1);
+            double at = trunk * (0.5 + 0.4 * up) + r.nextDouble();
+            double yaw = turn + k * GOLDEN;
+            double length = (3.8 - 1.4 * up) * (0.85 + 0.3 * r.nextDouble()) * scale;
+            double sx = x + 0.5 + leanX * Math.max(0, at - 2);
+            double sz = z + 0.5 + leanZ * Math.max(0, at - 2);
+            double clump = (1.6 + 0.6 * r.nextDouble()) * scale;
+            plan.bough(sx, y + at, sz, yaw, 0.45 + 0.4 * up, length, length >= 3 ? 1 : 0, 0, clump,
+                    crownSeed + k, r, cool);
         }
-        double top = (2.4 + r.nextDouble() * 1.0) * scale;
-        plan.crown(x, y + trunk + 2, z, top, top * 0.9, top, crownSeed - 1, r, cool);
+        double tx = x + 0.5 + leanX * (trunk - 2);
+        double tz = z + 0.5 + leanZ * (trunk - 2);
+        double top = (1.8 + r.nextDouble() * 0.7) * scale;
+        plan.clump(tx, y + trunk + 1 + top * 0.3, tz, top, top * 0.65, top, crownSeed - 1, r, cool);
+        plan.scatter(r, x + 0.5, y, z + 0.5, 1.5, 4, 0.22);
         plan.decorate(r, 0.04, 0.03, 0.16);
         plan.thorns(r, 0.03);
     }
@@ -554,7 +677,7 @@ public final class ForestGrower {
             }
         }
         double radius = 1.0 + r.nextDouble() * 0.7;
-        plan.crown(x, y + stem + 1, z, radius, radius * 0.8, radius, r.nextLong(), r, cool(x, z));
+        plan.clump(x + 0.5, y + stem + 1.5, z + 0.5, radius, radius * 0.7, radius, r.nextLong(), r, cool(x, z));
         plan.put(x, y + stem + 1, z, Part.BUDDING);
         plan.decorate(r, 0.12, 0.1, 0.2);
     }
@@ -592,19 +715,16 @@ public final class ForestGrower {
             }
         }
         int branches = wide ? 2 + r.nextInt(3) : 1 + r.nextInt(2);
+        double turn = r.nextDouble() * Math.PI * 2;
+        double cx = x + (wide ? 1.0 : 0.5);
+        double cz = z + (wide ? 1.0 : 0.5);
         for (int b = 0; b < branches; b++) {
-            Face side = Face.SIDES[r.nextInt(4)];
-            int sx = wide && side.dx > 0 ? x + 1 : x;
-            int sz = wide && side.dz > 0 ? z + 1 : z;
-            int from = y + 2 + r.nextInt(Math.max(1, height - 3));
-            int length = wide ? 2 + r.nextInt(3) : 1 + r.nextInt(2);
-            for (int k = 1; k <= length; k++) {
-                Part part = r.nextBoolean() ? Part.BLACKSTONE : Part.SMOOTH_BASALT;
-                plan.put(sx + side.dx * k, from + k, sz + side.dz * k, part);
-                if (wide && k == 1) {
-                    plan.put(sx + side.dx * k, from, sz + side.dz * k, part);
-                }
-            }
+            double angle = turn + b * GOLDEN;
+            double from = y + 2 + (height - 3) * (b + 0.5 + 0.4 * (r.nextDouble() - 0.5)) / branches;
+            double length = (wide ? 2.5 + r.nextInt(3) : 1.5 + r.nextInt(2)) + (wide ? 1 : 0.5);
+            double rise = 0.5 + 0.5 * r.nextDouble();
+            plan.limb(cx, from, cz, cx + Math.cos(angle) * length, from + rise * length,
+                    cz + Math.sin(angle) * length, wide ? 0.4 : 0, r);
         }
         plan.decorate(r, 0.05, 0.08, 0);
         plan.thorns(r, 0.05);
@@ -683,7 +803,8 @@ public final class ForestGrower {
             int x = spot[0];
             int y = spot[1] + 1;
             int z = spot[2];
-            double roll = random.nextDouble();
+            double drift = GroundCover.noise(seed ^ DRIFT_SALT, x / 6.0, z / 6.0);
+            double roll = random.nextDouble() / (0.25 + 1.5 * drift * drift);
             if (roll >= 0.055) {
                 continue;
             }
@@ -814,6 +935,8 @@ public final class ForestGrower {
     /** One tree's blocks, written only if the whole tree fits. */
     private final class Plan {
         final Map<Long, int[]> blocks = new java.util.LinkedHashMap<>();
+        /** Crown clumps as {x, z, radius}: where the tree shades the ground. */
+        final List<double[]> canopy = new ArrayList<>();
         /** A block of the tree would fall outside the canvas. */
         boolean clipped;
         /** The trunk's own column is taken. */
@@ -924,74 +1047,162 @@ public final class ForestGrower {
         }
 
         /**
-         * A branch: a 3D line of bark, diagonal where it climbs. Along the
-         * first {@code thick} share of its length it is two blocks thick
-         * (a block under it and one beside it).
+         * A limb of bark from one point to another (block coordinates,
+         * fractions allowed), sampled every quarter block and kept
+         * 6-connected so it never hangs on edge contacts. Along the first
+         * {@code thick} share of its length a second block lies under it.
          */
-        void branch(int x0, int y0, int z0, int x1, int y1, int z1, Random r, double thick) {
-            int steps = Math.max(Math.abs(x1 - x0), Math.max(Math.abs(y1 - y0), Math.abs(z1 - z0)));
-            boolean alongX = Math.abs(x1 - x0) >= Math.abs(z1 - z0);
+        void limb(double x0, double y0, double z0, double x1, double y1, double z1, double thick, Random r) {
+            double length = Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
+            int steps = Math.max(1, (int) Math.ceil(length * 4));
+            int px = (int) Math.floor(x0);
+            int py = (int) Math.floor(y0);
+            int pz = (int) Math.floor(z0);
             for (int i = 1; i <= steps; i++) {
                 double t = i / (double) steps;
-                int x = (int) Math.round(x0 + (x1 - x0) * t);
-                int y = (int) Math.round(y0 + (y1 - y0) * t);
-                int z = (int) Math.round(z0 + (z1 - z0) * t);
-                put(x, y, z, bark(r));
-                if (t <= thick) {
-                    put(x, y - 1, z, bark(r));
-                    put(alongX ? x : x + 1, y, alongX ? z + 1 : z, bark(r));
+                int cx = (int) Math.floor(x0 + (x1 - x0) * t);
+                int cy = (int) Math.floor(y0 + (y1 - y0) * t);
+                int cz = (int) Math.floor(z0 + (z1 - z0) * t);
+                while (px != cx || py != cy || pz != cz) {
+                    if (px != cx) {
+                        px += Integer.signum(cx - px);
+                    } else if (pz != cz) {
+                        pz += Integer.signum(cz - pz);
+                    } else {
+                        py += Integer.signum(cy - py);
+                    }
+                    put(px, py, pz, bark(r));
+                    if (t <= thick) {
+                        put(px, py - 1, pz, bark(r));
+                    }
                 }
             }
         }
 
         /**
-         * A lumpy ellipsoid crown, flatter underneath, eroded by smooth noise
-         * and hollow inside. Smooth 3D patches split it into amethyst (with
-         * sparse purple glass, budding amethyst and crying obsidian) and cool
-         * crystal (cyan, light-blue and tinted glass); {@code cool} is roughly
-         * the cyan share. A few shell blocks are pearlescent froglights, very
-         * rarely a verdant one glowing inside cyan crystal.
+         * A limb that leaves the trunk at {@code (x, y, z)} towards
+         * {@code yaw}, climbing {@code rise} blocks per block outwards. With
+         * {@code forks} left it splits about 60 % along into two shorter,
+         * steeper children that spread apart; the last tips carry clumps of
+         * radius about {@code clump} (varied by up to 30 %).
          */
-        void crown(int cx, int cy, int cz, double rx, double ry, double rz, long lumps, Random r, double cool) {
-            int reachX = (int) Math.ceil(rx * 1.1);
-            int reachY = (int) Math.ceil(ry * 1.1);
-            int reachZ = (int) Math.ceil(rz * 1.1);
-            for (int dy = -reachY; dy <= reachY; dy++) {
-                double ny = dy / (dy < 0 ? ry * 0.75 : ry);
-                for (int dx = -reachX; dx <= reachX; dx++) {
-                    for (int dz = -reachZ; dz <= reachZ; dz++) {
-                        double nx = dx / rx;
-                        double nz = dz / rz;
+        void bough(double x, double y, double z, double yaw, double rise, double length, int forks, double thick,
+                double clump, long lumps, Random r, double cool) {
+            double run = forks > 0 ? length * (0.55 + 0.1 * r.nextDouble()) : length;
+            double ex = x + Math.cos(yaw) * run;
+            double ey = y + rise * run;
+            double ez = z + Math.sin(yaw) * run;
+            limb(x, y, z, ex, ey, ez, thick, r);
+            if (forks > 0) {
+                double rest = length - run;
+                double spread = 0.45 + 0.3 * r.nextDouble();
+                for (int side = -1; side <= 1; side += 2) {
+                    double childLength = rest * (1.0 + 0.35 * r.nextDouble());
+                    bough(ex, ey, ez, yaw + side * spread, rise + 0.15 + 0.25 * r.nextDouble(), childLength,
+                            forks - 1, 0, clump * 0.88, lumps * 31 + side, r, cool);
+                }
+                return;
+            }
+            double rx = clump * (0.7 + 0.6 * r.nextDouble());
+            double rz = rx * (0.8 + 0.4 * r.nextDouble());
+            double ry = rx * (0.55 + 0.1 * r.nextDouble());
+            clump(ex, ey + ry * 0.45, ez, rx, ry, rz, lumps, r, cool);
+        }
+
+        /**
+         * A flattened, lumpy crystal clump around {@code (cx, cy, cz)}: a
+         * noise-eroded ellipsoid with a domed underside (never a flat lid),
+         * hollow inside, ragged at the rim. Smooth 3D patches split it into
+         * amethyst and cool crystal ({@code cool} is roughly the cyan share).
+         * Value follows the light: the underside is darker (tinted glass,
+         * purple glass, a little crying obsidian), the top lighter
+         * (light-blue glass, budding amethyst, pearlescent froglights).
+         * A rare verdant froglight glows inside cyan crystal. Its footprint
+         * is remembered so the ground under it can be shaded.
+         */
+        void clump(double cx, double cy, double cz, double rx, double ry, double rz, long lumps, Random r, double cool) {
+            canopy.add(new double[] {cx, cz, Math.max(rx, rz)});
+            int x0 = (int) Math.floor(cx - rx * 1.15);
+            int x1 = (int) Math.floor(cx + rx * 1.15);
+            int y0 = (int) Math.floor(cy - ry * 1.15);
+            int y1 = (int) Math.floor(cy + ry * 1.15);
+            int z0 = (int) Math.floor(cz - rz * 1.15);
+            int z1 = (int) Math.floor(cz + rz * 1.15);
+            for (int y = y0; y <= y1; y++) {
+                double dy = y + 0.5 - cy;
+                double ny = dy / (dy < 0 ? ry * 0.8 : ry);
+                for (int x = x0; x <= x1; x++) {
+                    for (int z = z0; z <= z1; z++) {
+                        double nx = (x + 0.5 - cx) / rx;
+                        double nz = (z + 0.5 - cz) / rz;
                         double d = nx * nx + ny * ny + nz * nz;
-                        int x = cx + dx;
-                        int y = cy + dy;
-                        int z = cz + dz;
-                        double edge = 0.62 + 0.55 * noise3(lumps, x / 2.2, y / 2.2, z / 2.2);
-                        if (d > edge) {
+                        double edge = 0.7 + 0.5 * noise3(lumps, x / 2.2, y / 2.2, z / 2.2);
+                        if (d > edge || d < edge * 0.3) {
                             continue;
                         }
-                        if (d < edge * 0.35 && !(dx == 0 && dz == 0 && dy <= 0)) {
-                            continue;
-                        }
-                        if (d > edge * 0.6 && hash(lumps, x, y, z) < 0.07) {
+                        if (d > edge * 0.6 && hash(lumps, x, y, z) < 0.1) {
                             continue;
                         }
                         double roll = r.nextDouble();
                         boolean cyan = noise3(lumps ^ PATCH_SALT, x / 2.6, y / 2.6, z / 2.6) < cool;
+                        double v = dy / ry;
                         Part part;
-                        if (d > edge * 0.6 && hash(lumps ^ LIGHT_SALT, x, y, z) < 0.02) {
+                        if (v > -0.1 && d > edge * 0.6 && hash(lumps ^ LIGHT_SALT, x, y, z) < 0.025) {
                             part = cyan && hash(lumps, x, z, y) < 0.3 ? Part.VERDANT_LIGHT : Part.PEARL_LIGHT;
+                        } else if (v < -0.25) {
+                            part = cyan
+                                    ? roll < 0.55 ? Part.TINTED_GLASS : Part.CYAN_GLASS
+                                    : roll < 0.35 ? Part.TINTED_GLASS
+                                    : roll < 0.6 ? Part.PURPLE_GLASS
+                                    : roll < 0.66 ? Part.CRYING_OBSIDIAN
+                                    : Part.AMETHYST;
+                        } else if (v > 0.35) {
+                            part = cyan
+                                    ? roll < 0.6 ? Part.LIGHT_BLUE_GLASS : Part.CYAN_GLASS
+                                    : roll < 0.14 ? Part.BUDDING : Part.AMETHYST;
                         } else if (cyan) {
-                            part = roll < 0.18 ? Part.TINTED_GLASS
-                                    : roll < 0.45 ? Part.LIGHT_BLUE_GLASS
+                            part = roll < 0.1 ? Part.TINTED_GLASS
+                                    : roll < 0.35 ? Part.LIGHT_BLUE_GLASS
                                     : Part.CYAN_GLASS;
                         } else {
-                            part = roll < 0.05 ? Part.PURPLE_GLASS
-                                    : roll < 0.08 ? Part.BUDDING
-                                    : roll < 0.09 ? Part.CRYING_OBSIDIAN
+                            part = roll < 0.06 ? Part.PURPLE_GLASS
+                                    : roll < 0.1 ? Part.BUDDING
                                     : Part.AMETHYST;
                         }
                         put(x, y, z, part);
+                    }
+                }
+            }
+        }
+
+        /**
+         * Crystals on the ground around a trunk at {@code (cx, cz)}: between
+         * {@code from} and {@code to} blocks out, densest next to the trunk
+         * ({@code chance}) and thinning outwards, where shards would fall
+         * and seed. Each sits on solid ground within a block of {@code y}.
+         */
+        void scatter(Random r, double cx, int y, double cz, double from, double to, double chance) {
+            int reach = (int) Math.ceil(to);
+            for (int dx = -reach; dx <= reach; dx++) {
+                for (int dz = -reach; dz <= reach; dz++) {
+                    int x = (int) Math.floor(cx) + dx;
+                    int z = (int) Math.floor(cz) + dz;
+                    double d = Math.hypot(x + 0.5 - cx, z + 0.5 - cz);
+                    if (d < from || d > to) {
+                        continue;
+                    }
+                    double fall = 1 - (d - from) / (to - from);
+                    if (r.nextDouble() >= chance * fall * fall) {
+                        continue;
+                    }
+                    for (int g = y + 1; g >= y - 1; g--) {
+                        if (!canvas.inBounds(x, g, z) || !canvas.inBounds(x, g + 1, z)) {
+                            break;
+                        }
+                        if (solidAt(x, g, z) && free(x, g + 1, z)) {
+                            put(x, g + 1, z, r.nextInt(5) == 0 ? Part.CLUSTER : randomBud(r), Face.UP);
+                            break;
+                        }
                     }
                 }
             }
@@ -1040,6 +1251,55 @@ public final class ForestGrower {
                     }
                 }
             }
+        }
+
+        /**
+         * Drops solid blocks that do not connect (through edges or corners)
+         * to anything already solid in the world, such as a lone crystal left
+         * by a ragged clump rim, then any crystal that lost its support.
+         */
+        void prune() {
+            Part[] parts = Part.values();
+            java.util.ArrayDeque<int[]> queue = new java.util.ArrayDeque<>();
+            java.util.Set<Long> reached = new java.util.HashSet<>();
+            for (int[] block : blocks.values()) {
+                if (!parts[block[3]].solid) {
+                    continue;
+                }
+                search:
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dy = -1; dy <= 1; dy++) {
+                        for (int dz = -1; dz <= 1; dz++) {
+                            int x = block[0] + dx;
+                            int y = block[1] + dy;
+                            int z = block[2] + dz;
+                            if (!planned(x, y, z) && canvas.inBounds(x, y, z) && canvas.isSolid(x, y, z)) {
+                                reached.add(key(block[0], block[1], block[2]));
+                                queue.add(block);
+                                break search;
+                            }
+                        }
+                    }
+                }
+            }
+            while (!queue.isEmpty()) {
+                int[] block = queue.poll();
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dy = -1; dy <= 1; dy++) {
+                        for (int dz = -1; dz <= 1; dz++) {
+                            long k = key(block[0] + dx, block[1] + dy, block[2] + dz);
+                            int[] next = blocks.get(k);
+                            if (next != null && parts[next[3]].solid && reached.add(k)) {
+                                queue.add(next);
+                            }
+                        }
+                    }
+                }
+            }
+            blocks.entrySet().removeIf(e -> parts[e.getValue()[3]].solid && !reached.contains(e.getKey()));
+            Face[] faces = Face.values();
+            blocks.values().removeIf(b -> parts[b[3]].attached()
+                    && !solidAt(b[0] - faces[b[4]].dx, b[1] - faces[b[4]].dy, b[2] - faces[b[4]].dz));
         }
 
         void commit() {
