@@ -218,23 +218,29 @@ Page: Vex, invisible, paper ItemDisplay passenger, 4 HP, 2 dmg touch with 12t wh
 
 ## Buildings 2.1
 
-### Library (rebuilt, ~45 x 16 x 33)
+### Library (rebuilt, ~45 x 30 x 33)
 
 Entrance → **courtyard arena** → **reading hall** → **vault**.
 - Courtyard: flat 23x23 floor (end stone bricks / purpur), the Watcher on a raised
   dais in the centre, 4 cover pillars (2x2, 4 high, plain liftable blocks — the
   Watcher can throw your cover), low broken walls, end-rod and lantern light (no
-  dark spots), scars of thrown stones (cracked bricks, scattered amethyst) as the
+  dark spots), scars of thrown stones (raw end stone, scattered amethyst) as the
   lair hint. Ceiling none.
 - Reading hall: bookshelves, chiseled bookshelves, the three lore lecterns, side
   alcoves with the themed loot chests; two Custodians at the vault door and a Scribe
   on a gallery behind them (template entities, spawn contract above).
-- Vault: small room, the sealed vault chest; door opens from the hall.
-- West wing ruined (cobwebs, cracked stone, cherry tree), kept from 2.0.
+- Vault: small room, the sealed vault chest; door opens from the hall. Walled up
+  into a keep with a hip roof, the tallest mass of the library.
+- West wing ruined (cobwebs, broken end stone brick, chorus rooted in the floor).
+- Look (2.1 building pass): end stone brick walls, purpur frame, dark slate roofs
+  (steep hall gable facing the courtyard, lean-to aisles), blackstone plinth,
+  amethyst accents; End materials only (docs/parts/buildings.md).
 
-### Tower (rebuilt, ~13 x 28 x 13)
+### Tower (rebuilt, ~13 x 31 x 13)
 
 Spiral stair around a core; each floor is an encounter that teaches one thing:
 floor 1: one Custodian (alone); floor 2: library floor with a themed loot chest;
 floor 3: a Scribe with a Custodian; roof: the Sentry with 3-4 waist-high merlons as
-cover, the sealed chest under a small canopy. Lit throughout.
+cover, the sealed chest under a small canopy with a needle spire. Lit throughout.
+Outside: purpur corner buttresses, string courses, a corbelled blackstone crown
+with a parapet and four lantern pinnacles.

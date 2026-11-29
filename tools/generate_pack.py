@@ -654,20 +654,34 @@ def bound_entity(enemy, x, y, z, yaw):
 # Template yaw: 0 = +z (south), 90 = -x (west), 180 = -z (north), 270 = +x (east).
 YAW_SOUTH, YAW_WEST, YAW_NORTH, YAW_EAST = 0.0, 90.0, 180.0, 270.0
 
-STONE = block("minecraft:stone_bricks")
-CRACKED = block("minecraft:cracked_stone_bricks")
-MOSSY = block("minecraft:mossy_stone_bricks")
+# Palette (both buildings share it: one order of archivists built them).
+#   walls 60 %   end stone bricks, quarried from the island they stand on;
+#                raw end stone where the brick face has worn away
+#   frame 30 %   purpur pillars and blocks (pilasters, buttresses, jambs),
+#                deepslate tiles for roofs and floors, polished blackstone
+#                bricks for plinths and the tower crown (the dark masses)
+#   accent 10 %  amethyst (the order's magic and its seals), purple glass,
+#                crying obsidian, end rods, lanterns, chains
+# No moss, cobblestone or overworld stone bricks: nothing grows or rains in
+# the End. Wear here is broken brick faces, the Watcher's scars, seeping
+# amethyst and chorus that has rooted in the ruined wing.
 END_BRICK = block("minecraft:end_stone_bricks")
+END_STONE = block("minecraft:end_stone")
 CALCITE = block("minecraft:calcite")
 PURPUR = block("minecraft:purpur_block")
 GLASS = block("minecraft:purple_stained_glass")
+TINTED = block("minecraft:tinted_glass")
 BOOKSHELF = block("minecraft:bookshelf")
 COBWEB = block("minecraft:cobweb")
 CRYING = block("minecraft:crying_obsidian")
+OBSIDIAN = block("minecraft:obsidian")
 AMETHYST = block("minecraft:amethyst_block")
 FROGLIGHT = block("minecraft:pearlescent_froglight", {"axis": "y"})
 AIR = block("minecraft:air")
-COBBLE = block("minecraft:cobblestone")
+DEEP_TILES = block("minecraft:deepslate_tiles")
+CRACKED_TILES = block("minecraft:cracked_deepslate_tiles")
+POL_DEEP = block("minecraft:polished_deepslate")
+BLACK_BRICK = block("minecraft:polished_blackstone_bricks")
 
 # Liftable whitelist of the Watcher (config.yml watcher.liftable).
 LIFTABLE = {
@@ -678,8 +692,16 @@ LIFTABLE = {
 }
 
 
-def stairs_of(name, facing, half="bottom"):
-    return block(name, {"facing": facing, "half": half, "shape": "straight", "waterlogged": "false"})
+def stairs_of(name, facing, half="bottom", shape="straight"):
+    return block(name, {"facing": facing, "half": half, "shape": shape, "waterlogged": "false"})
+
+
+def slab_of(name, kind="bottom"):
+    return block(name, {"type": kind, "waterlogged": "false"})
+
+
+def slab_top():
+    return slab_of("minecraft:purpur_slab", "top")
 
 
 def end_rod(facing="up"):
@@ -694,19 +716,174 @@ def lit_candle():
     return block("minecraft:candle", {"candles": "3", "lit": "true", "waterlogged": "false"})
 
 
-def floor_mix(x, z):
-    if (x * 3 + z) % 7 == 0:
-        return CALCITE
-    if (x + z) % 5 == 0:
-        return MOSSY
-    if (x * 2 + z) % 4 == 0:
-        return CRACKED
-    return STONE
+def soul_lantern(hanging):
+    return block("minecraft:soul_lantern", {
+        "hanging": "true" if hanging else "false", "waterlogged": "false",
+    })
 
 
-def ruin_mix(x, y, z):
-    value = (x * 7 + y * 5 + z * 3) % 6
-    return (CRACKED, MOSSY, STONE, CRACKED, COBBLE, MOSSY)[value]
+def chain():
+    # 1.21.9 renamed chain to iron_chain; the templates carry a 26.x DataVersion.
+    return block("minecraft:iron_chain", {"axis": "y", "waterlogged": "false"})
+
+
+def wall_post(name):
+    """Wall block; connections are filled in by connect()."""
+    return block(name, {"east": "none", "north": "none", "south": "none", "west": "none",
+                        "up": "true", "waterlogged": "false"})
+
+
+def chorus_plant():
+    return block("minecraft:chorus_plant", {d: "false" for d in ("down", "east", "north", "south", "up", "west")})
+
+
+def chorus_flower():
+    # age 5: fully grown, never spreads on its own.
+    return block("minecraft:chorus_flower", {"age": "5"})
+
+
+TILE_STAIRS = "minecraft:deepslate_tile_stairs"
+BRICK_STAIRS = "minecraft:deepslate_brick_stairs"
+BLACK_STAIRS = "minecraft:polished_blackstone_brick_stairs"
+END_STAIRS = "minecraft:end_stone_brick_stairs"
+PURPUR_STAIRS = "minecraft:purpur_stairs"
+
+
+def _hash(x, y, z, seed):
+    h = (x * 73856093) ^ (y * 19349663) ^ (z * 83492791) ^ (seed * 2654435761)
+    h = (h ^ (h >> 13)) * 1274126177
+    return ((h ^ (h >> 16)) & 0xFFFF) / 65536.0
+
+
+def vnoise(x, y, z, scale, seed):
+    """Clustered value noise in [0, 1): patches of about `scale` blocks."""
+    fx, fy, fz = x / scale, y / scale, z / scale
+    x0, y0, z0 = int(fx // 1), int(fy // 1), int(fz // 1)
+    tx, ty, tz = fx - x0, fy - y0, fz - z0
+    tx, ty, tz = (t * t * (3 - 2 * t) for t in (tx, ty, tz))
+    total = 0.0
+    for dx in (0, 1):
+        for dy in (0, 1):
+            for dz in (0, 1):
+                w = (tx if dx else 1 - tx) * (ty if dy else 1 - ty) * (tz if dz else 1 - tz)
+                total += w * _hash(x0 + dx, y0 + dy, z0 + dz, seed)
+    return total
+
+
+def worn(x, y, z, base_y, wear=0.0, seed=7):
+    """End stone brick, worn back to raw end stone in patches: most at the
+    foot of a wall (base_y) and where `wear` says the wall took damage."""
+    weight = max(0.0, 1.0 - (y - base_y) / 4.0) * 0.5 + wear
+    return END_STONE if vnoise(x, y, z, 2.5, seed) < weight * 0.55 else END_BRICK
+
+
+# --- pitched roofs (heightfield, techniques.md 4.5) --------------------------
+
+_CW = {"north": "east", "east": "south", "south": "west", "west": "north"}
+_SIDE_Q = {"north": {(-1, -1), (1, -1)}, "south": {(-1, 1), (1, 1)},
+           "west": {(-1, -1), (-1, 1)}, "east": {(1, -1), (1, 1)}}
+
+
+def _stair_kind(raised):
+    n = len(raised)
+    if n == 0:
+        return "slab"
+    if n == 4:
+        return "full"
+    if n == 2:
+        for facing, quads in _SIDE_Q.items():
+            if raised == quads:
+                return facing, "straight"
+        return "full"
+    for facing, quads in _SIDE_Q.items():
+        cw = _SIDE_Q[_CW[facing]]
+        if n == 1 and raised == quads & cw:
+            return facing, "outer_right"
+        if n == 3 and raised == quads | cw:
+            return facing, "inner_right"
+    raise AssertionError(raised)
+
+
+def roof_cell(dist, x, z):
+    """(layer, kind) of a 1:1 roof over column (x, z)."""
+    h = int(dist(x + 0.5, z + 0.5) // 1)
+    raised = {(sx, sz) for sx in (-1, 1) for sz in (-1, 1)
+              if dist(x + 0.5 + 0.25 * sx, z + 0.5 + 0.25 * sz) > h + 0.5}
+    return h, _stair_kind(raised)
+
+
+def pitched_roof(grid, cells, dist, y_eave, stairs_pick, ridge, full, under=None):
+    """Lays a 1:1 roof; returns {(x, z): roof y}. `under(x, z, y_roof)` may
+    fill the column below the roof surface."""
+    tops = {}
+    for x, z in cells:
+        h, kind = roof_cell(dist, x, z)
+        y = y_eave + h
+        if kind == "slab":
+            grid.put(x, y, z, ridge)
+        elif kind == "full":
+            grid.put(x, y, z, full)
+        else:
+            facing, shape = kind
+            grid.put(x, y, z, stairs_of(stairs_pick(x, y, z), facing, "bottom", shape))
+        tops[(x, z)] = y
+        if under:
+            under(x, z, y)
+    return tops
+
+
+# --- connections ---------------------------------------------------------------
+
+_NOT_FULL = ("_stairs", "_slab", "_pane", "_wall", "lantern", "end_rod", "chain", "candle", "_bud",
+             "cluster", "cobweb", "chorus", "lectern", "chest", "anvil", "air", "glass_pane", "bookshelf_")
+_DIRS = {"north": (0, -1), "south": (0, 1), "west": (-1, 0), "east": (1, 0)}
+
+
+def _full(entry):
+    if entry is None:
+        return False
+    name = entry[0]
+    return not any(part in name for part in _NOT_FULL)
+
+
+def connect(grid):
+    """Writes pane, wall and chorus connections from the neighbours, so the
+    template is right even where placement does no shape updates."""
+    for (x, y, z), (name, props, nbt) in list(grid.blocks.items()):
+        if name.endswith("_pane"):
+            new = dict(props)
+            for d, (dx, dz) in _DIRS.items():
+                n = grid.get(x + dx, y, z + dz)
+                new[d] = "true" if n and (n[0].endswith("_pane") or _full(n)) else "false"
+            grid.blocks[(x, y, z)] = (name, new, nbt)
+        elif name.endswith("_wall"):
+            new = dict(props)
+            link = {}
+            for d, (dx, dz) in _DIRS.items():
+                n = grid.get(x + dx, y, z + dz)
+                link[d] = bool(n and (n[0].endswith("_wall") or _full(n)))
+                new[d] = "low" if link[d] else "none"
+            straight = (link["north"] and link["south"] and not link["east"] and not link["west"]) or \
+                       (link["east"] and link["west"] and not link["north"] and not link["south"])
+            new["up"] = "false" if straight else "true"
+            grid.blocks[(x, y, z)] = (name, new, nbt)
+        elif name == "minecraft:chorus_plant":
+            new = dict(props)
+            for d, (dx, dy, dz) in {"north": (0, 0, -1), "south": (0, 0, 1), "west": (-1, 0, 0),
+                                    "east": (1, 0, 0), "up": (0, 1, 0), "down": (0, -1, 0)}.items():
+                n = grid.get(x + dx, y + dy, z + dz)
+                ok = n and n[0] in ("minecraft:chorus_plant", "minecraft:chorus_flower")
+                if d == "down" and n and n[0] == "minecraft:end_stone":
+                    ok = True
+                new[d] = "true" if ok else "false"
+            grid.blocks[(x, y, z)] = (name, new, nbt)
+
+
+def chorus(grid, cells, flowers):
+    for pos in cells:
+        grid.put(*pos, chorus_plant())
+    for pos in flowers:
+        grid.put(*pos, chorus_flower())
 
 
 # Lectern books: in-world hints, not a manual. Short pages (a written book
@@ -734,17 +911,23 @@ BOOK_WATCHER = ("The Watcher", [
 
 # --- library ---------------------------------------------------------------
 #
+# Story: the order's lending library on an outer island. Its west wing fell
+# long ago; the vault behind it was walled up into a sealed keep and the
+# Purpur Watcher was set in the yard, where it has thrown the yard's own
+# stones at every visitor since.
+#
 # Template axes: +x = east (entrance side), +z = south. Ground floor blocks at
 # y = 2 (y = 0..1 foundation), walking level y = 3.
 #
-#   x 44        approach platform, gate, "The Watcher" lectern
+#   x 43..44    gate arch and approach platform, "The Watcher" lectern
 #   x 20..42    courtyard arena, 23 x 23 (z 5..27), centre (31, 16)
-#   x 19        hall east wall, door z 15..17
-#   x 7..18     reading hall (z 9..23), alcoves z 6..7 / 25..26, gallery x 7..10 at y 6
-#   x 2..5      vault (z 14..18), door in the hall's west wall at (6, 16)
-#   x 0..5      ruined west wing around the vault (cobwebs, cherry tree)
+#   x 19        hall east gable: door z 15..17, rose window, king post
+#   x 7..18     reading hall (z 9..23) under a steep slate roof (ridge y 21),
+#               lean-to aisles over the alcoves z 5..7 / 25..27, gallery x 7..10 at y 6
+#   x 1..6      vault keep (z 13..19), walls to y 23, hip roof to y 27; door (6, 16)
+#   x 0..5      ruined west wing around the keep (broken walls, chorus, cobwebs)
 
-LIB_SIZE = (45, 16, 33)
+LIB_SIZE = (45, 30, 33)
 LIB_FLOOR = 2
 ARENA_X = (20, 42)
 ARENA_Z = (5, 27)
@@ -756,6 +939,7 @@ PILLAR_TOP = 6
 VAULT_CHEST = (2, 3, 16)
 LIB_CUSTODIANS = [(8, 3, 15), (8, 3, 17)]
 LIB_SCRIBE = (8, 7, 16)
+GALLERY_FLOOR = DEEP_TILES
 ALCOVE_X = (8, 11, 14, 17)
 NORTH_TABLES = ("swords", "bows", "armor", "tools")
 SOUTH_TABLES = ("depths", "mending", "curses", "supplies")
@@ -764,6 +948,15 @@ LIB_LECTERNS = {
     (12, 3, 20): ("east", BOOK_VAULT),
     (44, 3, 12): ("south", BOOK_WATCHER),
 }
+HALL_X = (6, 19)
+HALL_Z = (8, 24)
+HALL_TOP = 11            # last wall course; the ceiling is y 12
+ROOF_EAVE = 12
+KEEP_X = (1, 6)
+KEEP_Z = (13, 19)
+KEEP_TOP = 23
+KEEP_EAVE = 24
+SCARS = ((-3, 1), (2, -4), (4, 2), (-1, 4), (-5, -2), (5, -5), (-4, 5), (3, -1), (-2, -3))
 
 
 def pillar_cells():
@@ -782,40 +975,70 @@ def arena_floor(x, z):
     cheb = max(abs(dx), abs(dz))
     if x in (22, 28, 34, 40) and z in (7, 13, 19, 25):
         return FROGLIGHT
-    # Scars of thrown stones around the dais.
-    if (dx, dz) in ((-3, 1), (2, -4), (4, 2), (-1, 4), (-5, -2), (5, -5), (-4, 5)):
+    # Scars of thrown stones round the dais: torn-out bricks show raw end
+    # stone, and amethyst where the Watcher's shards struck.
+    if (dx, dz) in SCARS:
         return AMETHYST
     if 2 <= cheb <= 7 and (dx * 5 + dz * 3) % 7 == 0:
-        return CRACKED
-    if cheb == 11 or cheb == 3:
+        return END_STONE
+    if cheb == 11:
+        return POL_DEEP
+    if cheb == 3:
         return PURPUR
     if cheb > 3 and (dx == 0 or dz == 0):
         return PURPUR
     return END_BRICK
 
 
-def low_wall_height(i):
-    return (0, 2, 1, 3, 2, 1, 2, 3, 1, 0, 2, 2, 3, 1)[i % 14]
+def low_wall_height(d, i):
+    """Broken courtyard wall: whole (3) next to a post, torn down to 0..1
+    mid-span where the Watcher took its stones; `d` = distance to the post."""
+    base = 3 - d // 2
+    return max(0, min(3, base - (1 if (i * 7) % 5 == 0 else 0)))
+
+
+def hall_floor(x, z):
+    if z in (14, 18):
+        return CALCITE
+    if 15 <= z <= 17:
+        return POL_DEEP
+    # Feet wore the tiles near the door and along the aisle.
+    if _hash(x, 2, z, 5) < 0.06 + 0.03 * max(0, x - 12):
+        return CRACKED_TILES
+    return DEEP_TILES
+
+
+def roof_stairs(x, y, z):
+    return BRICK_STAIRS if vnoise(x, y, z, 3, 21) < 0.3 else TILE_STAIRS
 
 
 def build_library() -> Grid:
     grid = Grid(*LIB_SIZE)
     f = LIB_FLOOR
 
+    foundation_cells = set()
+
     def foundation(x0, x1, z0, z1):
-        for y in range(0, f):
-            grid.fill(x0, x1, y, y, z0, z1, END_BRICK)
+        for x in range(x0, x1 + 1):
+            for z in range(z0, z1 + 1):
+                foundation_cells.add((x, z))
+                for y in range(0, f):
+                    grid.put(x, y, z, END_BRICK)
 
     foundation(19, 43, 4, 28)       # courtyard
     foundation(44, 44, 11, 21)      # approach
     foundation(6, 19, 5, 27)        # hall and alcoves
-    foundation(1, 6, 13, 19)        # vault
+    foundation(1, 6, 13, 19)        # vault keep
     # Ruined wing: foundation with a few sunken cells.
     for x in range(0, 6):
         for z in list(range(1, 13)) + list(range(20, 32)):
             grid.put(x, 0, z, END_BRICK)
             if (x * 5 + z * 7) % 13 != 0:
                 grid.put(x, 1, z, END_BRICK)
+    # Plinth: the exposed foundation edge is dark, heavy blackstone.
+    for x, z in foundation_cells:
+        if any((x + dx, z + dz) not in foundation_cells for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+            grid.put(x, 1, z, BLACK_BRICK)
 
     # --- courtyard arena -------------------------------------------------
     ax0, ax1 = ARENA_X
@@ -837,34 +1060,58 @@ def build_library() -> Grid:
     for (x, y, z) in sorted(pillar_cells()):
         grid.put(x, y, z, PURPUR if y in (f + 1, PILLAR_TOP) else END_BRICK)
 
-    # Low broken walls (north z=4, south z=28, east x=43 with the gate).
-    lamps = []
+    # Low broken walls (north z=4, south z=28, east x=43 with the gate):
+    # the Watcher has been tearing stones out of them for a long time.
+    posts = []
+    long_posts = (19, 31, 43)
     for i, x in enumerate(range(19, 44)):
         for z, phase in ((4, 0), (28, 5)):
-            h = 3 if x in (19, 43) else low_wall_height(i + phase)
-            grid.put(x, f, z, END_BRICK)
+            grid.put(x, f, z, BLACK_BRICK)
+            if x in long_posts:
+                posts.append((x, z))
+                continue
+            h = low_wall_height(min(abs(x - p) for p in long_posts), i + phase)
             for y in range(f + 1, f + 1 + h):
-                grid.put(x, y, z, CRACKED if (x + y + z) % 4 == 0 else STONE)
-            if h and x % 6 == 1:
-                lamps.append((x, f + 1 + h, z))
+                grid.put(x, y, z, worn(x, y, z, f + 1, 0.35 if y == f + h else 0.0))
+            if h and (x + z) % 3 == 0:
+                grid.put(x, f + 1 + h, z, slab_of("minecraft:end_stone_brick_slab"))
     for i, z in enumerate(range(5, 28)):
-        grid.put(43, f, z, END_BRICK)
+        grid.put(43, f, z, BLACK_BRICK)
         if 14 <= z <= 18:
-            for y in range(f + 1, f + 6):
+            for y in range(f + 1, f + 9):
                 grid.air(43, y, z)
             continue
-        h = 4 if z in (13, 19) else low_wall_height(i + 3)
+        if z in (13, 19):
+            continue
+        h = low_wall_height(min(abs(z - p) for p in (4, 13, 19, 28)), i + 3)
         for y in range(f + 1, f + 1 + h):
-            if z in (13, 19):
-                grid.put(43, y, z, pillar("y"))
-            else:
-                grid.put(43, y, z, MOSSY if (y + z) % 5 == 0 else STONE)
-        if h and z % 6 == 3 and z not in (13, 19):
-            lamps.append((43, f + 1 + h, z))
-    grid.put(43, f + 5, 13, end_rod())
-    grid.put(43, f + 5, 19, end_rod())
-    for pos in lamps:
-        grid.put(*pos, lantern(False))
+            grid.put(43, y, z, worn(43, y, z, f + 1, 0.35 if y == f + h else 0.0))
+        if h and z % 3 == 0:
+            grid.put(43, f + 1 + h, z, slab_of("minecraft:end_stone_brick_slab"))
+    for x, z in posts:
+        for y in range(f + 1, f + 5):
+            grid.put(x, y, z, pillar("y"))
+        grid.put(x, f + 5, z, lantern(False))
+    # Gate: two tall jambs and a pointed arch, a lantern hung in the opening.
+    for z in (13, 19):
+        for y in range(f + 1, f + 7):
+            grid.put(43, y, z, pillar("y"))
+        grid.put(43, f + 7, z, POL_DEEP)
+    for z, facing in ((14, "north"), (18, "south")):
+        grid.put(43, f + 6, z, stairs_of(BLACK_STAIRS, facing, "top"))
+        grid.put(43, f + 7, z, BLACK_BRICK)
+    for z in (15, 16, 17):
+        grid.put(43, f + 7, z, BLACK_BRICK)
+    grid.put(43, f + 8, 13, stairs_of(TILE_STAIRS, "south"))
+    grid.put(43, f + 8, 14, stairs_of(TILE_STAIRS, "south"))
+    grid.put(43, f + 8, 15, stairs_of(TILE_STAIRS, "south"))
+    grid.put(43, f + 8, 16, PURPUR)
+    grid.put(43, f + 8, 17, stairs_of(TILE_STAIRS, "north"))
+    grid.put(43, f + 8, 18, stairs_of(TILE_STAIRS, "north"))
+    grid.put(43, f + 8, 19, stairs_of(TILE_STAIRS, "north"))
+    grid.put(43, f + 9, 16, end_rod())
+    grid.put(43, f + 6, 16, chain())
+    grid.put(43, f + 5, 16, lantern(True))
 
     # Approach platform with the Watcher's book.
     for z in range(11, 22):
@@ -875,65 +1122,111 @@ def build_library() -> Grid:
 
     # --- reading hall ----------------------------------------------------
     # Shell: walls x 6 / 19, z 8 / 24, y 3..11, interior air x 7..18 z 9..23.
-    for x in range(6, 20):
-        for z in range(8, 25):
-            wall = x in (6, 19) or z in (8, 24)
-            if x in (6, 19) and z in (8, 24):
-                for y in range(f, 12):
+    hx0, hx1 = HALL_X
+    hz0, hz1 = HALL_Z
+    for x in range(hx0, hx1 + 1):
+        for z in range(hz0, hz1 + 1):
+            wall = x in (hx0, hx1) or z in (hz0, hz1)
+            if x in (hx0, hx1) and z in (hz0, hz1):
+                grid.put(x, f, z, BLACK_BRICK)
+                for y in range(f + 1, HALL_TOP + 1):
                     grid.put(x, y, z, pillar("y"))
                 continue
             if wall:
-                grid.put(x, f, z, STONE)
-                for y in range(f + 1, 12):
-                    grid.put(x, y, z, MOSSY if (x * 3 + y + z) % 11 == 0 else STONE)
+                grid.put(x, f, z, BLACK_BRICK)
+                for y in range(f + 1, HALL_TOP + 1):
+                    grid.put(x, y, z, worn(x, y, z, f + 1, 0.2 if x == hx0 else 0.0))
             else:
-                grid.put(x, f, z, floor_mix(x, z))
-                for y in range(f + 1, 12):
+                grid.put(x, f, z, hall_floor(x, z))
+                for y in range(f + 1, HALL_TOP + 1):
                     grid.air(x, y, z)
-    # Roof: flat deck with a stepped ridge along x.
-    for x in range(6, 20):
-        for z in range(8, 25):
-            grid.put(x, 12, z, PURPUR)
-        for z in range(11, 22):
-            if z == 11:
-                grid.put(x, 13, z, stairs("south"))
-            elif z == 21:
-                grid.put(x, 13, z, stairs("north"))
-            else:
-                grid.put(x, 13, z, PURPUR)
-        for z in range(14, 19):
-            if z == 14:
-                grid.put(x, 14, z, stairs("south"))
-            elif z == 18:
-                grid.put(x, 14, z, stairs("north"))
-            else:
-                grid.put(x, 14, z, PURPUR)
-        grid.put(x, 15, 16, slab())
-    for z in (8, 24):
-        for x in range(6, 20):
-            grid.put(x, 12, z, stairs("north" if z == 8 else "south"))
+            grid.put(x, ROOF_EAVE, z, PURPUR)        # flat ceiling inside
 
-    # Door to the courtyard (x=19, z 15..17).
+    # Steep slate roof, ridge along x, gable ends east (courtyard) and west.
+    keep = {(x, z) for x in range(KEEP_X[0], KEEP_X[1] + 1) for z in range(KEEP_Z[0], KEEP_Z[1] + 1)}
+    roof_cells = [(x, z) for x in range(hx0 - 1, hx1 + 1) for z in range(hz0 - 1, hz1 + 2)
+                  if (x, z) not in keep]
+    gable = lambda px, pz: min(pz - (hz0 - 1), hz1 + 2 - pz)
+
+    def attic(x, z, y_roof):
+        # Solid attic (no dark voids): end stone brick, the gable walls
+        # x 6 and x 18 show it. The east roof edge (x 19) overhangs it by one.
+        if hx0 <= x <= hx1 - 1 and hz0 <= z <= hz1:
+            for y in range(ROOF_EAVE + 1, y_roof):
+                grid.put(x, y, z, worn(x, y, z, ROOF_EAVE, 0.15 if x == hx0 else 0.0, seed=9))
+        elif x == hx1:
+            for y in range(ROOF_EAVE + 1, y_roof):
+                grid.air(x, y, z)
+
+    tops = pitched_roof(grid, roof_cells, gable, ROOF_EAVE, roof_stairs,
+                        slab_of("minecraft:purpur_slab"), PURPUR, attic)
+    # Eave trim under the long eaves, king post on the east gable.
+    for x in range(hx0, hx1 + 1):
+        for z, facing in ((hz0 - 1, "south"), (hz1 + 1, "north")):
+            grid.put(x, ROOF_EAVE - 1, z, stairs_of(TILE_STAIRS, facing, "top"))
+    for y in range(ROOF_EAVE + 1, tops[(hx1, 16)]):
+        grid.put(hx1, y, 16, pillar("y"))
+    grid.put(hx1, tops[(hx1, 16)], 16, PURPUR)
+    grid.put(hx1, tops[(hx1, 16)] + 1, 16, end_rod())
+    # Fleche on the ridge: the hall's lantern for the ships.
+    fx = 13
+    ridge_y = tops[(fx, 16)]
+    for x in (fx - 1, fx, fx + 1):
+        grid.put(x, ridge_y, 16, PURPUR)
+    for y in range(ridge_y + 1, ridge_y + 4):
+        grid.put(fx, y, 16, pillar("y"))
+    grid.put(fx, ridge_y + 4, 16, end_rod())
+    grid.put(fx - 1, ridge_y + 1, 16, stairs_of(TILE_STAIRS, "east"))
+    grid.put(fx + 1, ridge_y + 1, 16, stairs_of(TILE_STAIRS, "west"))
+
+    # East gable (x 19, the courtyard front): purpur pilasters stay in the
+    # wall plane, the bays between them are set back to x 18 above the door
+    # head; the central bay (door, rose window) stays forward.
+    for z in (11, 14, 18, 21):
+        for y in range(f + 1, HALL_TOP + 1):
+            grid.put(hx1, y, z, pillar("y"))
+    for z in (9, 10, 12, 13, 19, 20, 22, 23):
+        for y in range(f + 4, HALL_TOP + 1):
+            grid.air(hx1, y, z)
+            grid.put(hx1 - 1, y, z, worn(hx1 - 1, y, z, f + 1))
+        grid.put(hx1, f + 4, z, stairs_of(END_STAIRS, "west"))      # sill / water table
+    for z in (9, 10, 22, 23):           # tall windows in the outer bays
+        for y in range(f + 5, f + 9):
+            grid.put(hx1 - 1, y, z, pane())
+    # Door to the courtyard (x=19, z 15..17) under a pointed head.
     for z in range(15, 18):
         for y in range(f + 1, f + 4):
-            grid.air(19, y, z)
-        grid.put(19, f + 4, z, PURPUR)
-    for z in (14, 18):
-        for y in range(f + 1, f + 5):
-            grid.put(19, y, z, pillar("y"))
-    # East windows.
-    for z in (11, 12, 20, 21):
-        for y in (7, 8):
-            grid.put(19, y, z, GLASS if z in (12, 20) else pane())
+            grid.air(hx1, y, z)
+    grid.air(hx1, f + 4, 16)
+    grid.put(hx1, f + 4, 15, stairs_of(PURPUR_STAIRS, "north", "top"))
+    grid.put(hx1, f + 4, 17, stairs_of(PURPUR_STAIRS, "south", "top"))
+    grid.put(hx1, f + 5, 16, AMETHYST)   # keystone
+    # Rose window over the door.
+    for y, z in ((f + 7, 16), (f + 8, 15), (f + 8, 16), (f + 8, 17), (f + 9, 16)):
+        grid.put(hx1, y, z, GLASS)
+    for y, z, facing, half in ((f + 7, 15, "north", "top"), (f + 7, 17, "south", "top"),
+                               (f + 9, 15, "north", "bottom"), (f + 9, 17, "south", "bottom")):
+        grid.put(hx1, y, z, stairs_of(PURPUR_STAIRS, facing, half))
 
-    # Bookshelf bands on the long walls (above the alcove lintels).
+    # Clerestory on the long walls: paired windows between purpur brackets
+    # that carry the eave; the lean-to aisle roofs cover the wall below.
+    for z, out in ((hz0, hz0 - 1), (hz1, hz1 + 1)):
+        for x in (7, 10, 13, 16, 19):
+            for y in (9, 10, 11):
+                grid.put(x, y, out, pillar("y"))
+        for x0 in (8, 11, 14, 17):
+            for x in (x0, x0 + 1):
+                for y in (9, 10):
+                    grid.put(x, y, z, pane())
+
+    # Bookshelf bands on the long walls (behind the lean-to roofs).
     for x in range(11, 19):
-        for z in (8, 24):
-            for y in range(6, 10):
+        for z in (hz0, hz1):
+            for y in range(6, 9):
                 grid.put(x, y, z, BOOKSHELF)
     for z in range(9, 24):
         for y in range(7, 11):
-            grid.put(6, y, z, BOOKSHELF)
+            grid.put(hx0, y, z, BOOKSHELF)
 
     # Alcoves: 4 north (z 6..7), 4 south (z 25..26), one themed chest each.
     alcove_books = ({0, 1, 3}, {2, 4}, {0, 5}, {1, 2, 3, 4})
@@ -941,20 +1234,20 @@ def build_library() -> Grid:
         back, inner, opening = (5, (6, 7), 8) if side == "north" else (27, (25, 26), 24)
         facing = "south" if side == "north" else "north"
         for x in range(7, 20):
-            grid.put(x, 5, back, STONE)
+            grid.put(x, 5, back, END_BRICK)
             for z in inner:
-                grid.put(x, 5, z, STONE)
+                grid.put(x, 5, z, END_BRICK)
             for y in range(f, 5):
-                grid.put(x, y, back, STONE if y > f else END_BRICK)
+                grid.put(x, y, back, worn(x, y, back, f + 1) if y > f else BLACK_BRICK)
         for x in (7, 10, 13, 16, 19):
             for z in inner:
-                grid.put(x, f, z, STONE)
+                grid.put(x, f, z, BLACK_BRICK if x == 19 else END_BRICK)
                 for y in range(f + 1, 5):
-                    grid.put(x, y, z, STONE)
+                    grid.put(x, y, z, pillar("y") if x == 19 else END_BRICK)
         for i, (ax, loot) in enumerate(zip(ALCOVE_X, tables)):
             for x in (ax, ax + 1):
                 for z in inner:
-                    grid.put(x, f, z, CRYING if loot == "curses" else STONE)
+                    grid.put(x, f, z, CRYING if loot == "curses" else POL_DEEP)
                     grid.air(x, f + 1, z)
                     grid.air(x, f + 2, z)
                 grid.air(x, f + 1, opening)
@@ -973,6 +1266,19 @@ def build_library() -> Grid:
         for x in (10, 13, 16):
             for y, books in ((f + 1, {0, 2, 4}), (f + 2, {1, 3})):
                 grid.put(x, y, opening, shelf(facing, books))
+        # Lean-to roof over the alcoves, rising to the clerestory sill.
+        step = -1 if side == "north" else 1
+        for x in range(7, 20):
+            for k in range(4):              # k 0 = eave (outside the back wall)
+                z = back + step * (1 - k)
+                y = 5 + k
+                if k == 0 and x == 19:
+                    continue
+                grid.put(x, y, z, stairs_of(roof_stairs(x, y, z), facing))
+                for below in range(6, y):
+                    grid.put(x, below, z, END_BRICK)
+            if x < 19:
+                grid.put(x, 4, back + step, stairs_of(TILE_STAIRS, facing, "top"))
 
     # Free-standing shelf rows and the two hall lecterns.
     for z in (11, 21):
@@ -988,78 +1294,157 @@ def build_library() -> Grid:
     # Gallery at the back (x 7..10, floor y 6) with a stair in the SW corner.
     for x in range(7, 11):
         for z in range(9, 24):
-            grid.put(x, 6, z, STONE if x < 10 else slab_top())
+            grid.put(x, 6, z, GALLERY_FLOOR if x < 10 else slab_top())
     for z in range(9, 24):
         grid.put(10, 7, z, slab())
     for z, y in ((23, 3), (22, 4), (21, 5), (20, 6)):
         grid.put(7, y, z, stairs("north"))
         for below in range(f + 1, y):
-            grid.put(7, below, z, STONE)
+            grid.put(7, below, z, END_BRICK)
     for z in (21, 22, 23):
         grid.air(7, 6, z)
     grid.put(7, 7, 9, end_rod())
     grid.put(7, 7, 13, end_rod())
+    # Under the gallery stair: a shelf with one book left (close-up secret).
+    grid.put(9, f + 1, 23, shelf("north", {4}))
 
     # Hall lights: froglights set into the aisle, end rods on the shelf rows,
-    # hanging lanterns under the roof and under the gallery.
+    # lanterns on chains under the ceiling and under the gallery.
     for pos in ((13, f, 16), (16, f, 14), (16, f, 18)):
         grid.put(*pos, FROGLIGHT)
     grid.put(15, f + 4, 11, end_rod())
     grid.put(15, f + 4, 21, end_rod())
-    for pos in ((12, 11, 12), (12, 11, 20), (16, 11, 16), (16, 11, 9), (16, 11, 23),
-                (8, 11, 12), (8, 11, 20), (13, 11, 16), (9, 5, 10), (9, 5, 22), (9, 5, 13), (9, 5, 19)):
+    for x, z in ((12, 12), (12, 20), (16, 16), (16, 9), (16, 23), (8, 12), (8, 20), (13, 16)):
+        grid.put(x, 11, z, chain())
+        grid.put(x, 10, z, lantern(True))
+    for pos in ((9, 5, 10), (9, 5, 22), (9, 5, 13), (9, 5, 19)):
         grid.put(*pos, lantern(True))
 
-    # --- vault -----------------------------------------------------------
-    for x in range(1, 7):
-        for z in range(13, 20):
-            edge = x in (1, 6) or z in (13, 19)
-            grid.put(x, f, z, PURPUR if not edge else STONE)
-            grid.put(x, 6, z, STONE)
-            for y in range(f + 1, 6):
-                if edge:
-                    grid.put(x, y, z, STONE)
+    # --- vault keep ------------------------------------------------------
+    # The vault was walled up into a keep when the west wing fell: solid
+    # above the vault room, amethyst seeping from its cornice.
+    kx0, kx1 = KEEP_X
+    kz0, kz1 = KEEP_Z
+    for x in range(kx0, kx1 + 1):
+        for z in range(kz0, kz1 + 1):
+            edge = x in (kx0, kx1) or z in (kz0, kz1)
+            grid.put(x, f, z, (OBSIDIAN if (x + z) % 2 else PURPUR) if not edge else BLACK_BRICK)
+            for y in range(f + 1, KEEP_TOP + 1):
+                if x == kx1 and y <= HALL_TOP:
+                    if not (y >= 7 and y <= 10 and 9 <= z <= 23):
+                        grid.put(x, y, z, worn(x, y, z, f + 1, 0.2))
+                    continue
+                if edge or y >= 7:
+                    grid.put(x, y, z, worn(x, y, z, f + 1, 0.25 if x == kx0 else 0.1, seed=3))
                 else:
                     grid.air(x, y, z)
+            grid.put(x, 6, z, POL_DEEP if not edge else grid.get(x, 6, z))
     for y in range(f + 1, f + 3):
-        grid.air(6, y, 16)
+        grid.air(kx1, y, 16)
     for z in (15, 17):
         for y in range(f + 1, f + 4):
-            grid.put(6, y, z, pillar("y"))
-    grid.put(6, f + 3, 16, CRYING)
+            grid.put(kx1, y, z, pillar("y"))
+    grid.put(kx1, f + 3, 16, CRYING)
     grid.put(*VAULT_CHEST, chest("east", "vault"))
     grid.air(VAULT_CHEST[0], VAULT_CHEST[1] + 1, VAULT_CHEST[2])
-    grid.put(4, 5, 16, lantern(True))
+    grid.put(4, 5, 16, soul_lantern(True))
     grid.put(2, f + 1, 14, bud("amethyst_cluster"))
     grid.put(2, f + 1, 18, bud("large_amethyst_bud"))
     grid.put(5, f + 1, 14, AMETHYST)
+    grid.put(5, f + 2, 14, bud("small_amethyst_bud"))
+    # Clasping buttresses on the west corners, stepped back near the top.
+    for zc, zo in ((kz0, kz0 - 1), (kz1, kz1 + 1)):
+        for cell in ((0, zc), (0, zo), (1, zo)):
+            grid.put(cell[0], f, cell[1], BLACK_BRICK)
+            for y in range(f + 1, 15):
+                grid.put(cell[0], y, cell[1], worn(cell[0], y, cell[1], f + 1, 0.3, seed=4))
+        grid.put(0, 15, zo, stairs_of(END_STAIRS, "east"))
+        grid.put(1, 15, zo, stairs_of(END_STAIRS, "south" if zo < zc else "north"))
+        grid.put(0, 15, zc, stairs_of(END_STAIRS, "east"))
+    # The seal mark on the west face, and dark slits above it.
+    for y, z in ((10, 16), (12, 16), (11, 15), (11, 17)):
+        grid.put(kx0, y, z, AMETHYST)
+    grid.put(kx0, 11, 16, CRYING)
+    for y in range(15, 19):
+        grid.put(kx0, y, 16, TINTED)
+        for x in (3, 4):
+            grid.put(x, y, kz0, TINTED)
+            grid.put(x, y, kz1, TINTED)
+    grid.put(0, 14, 16, stairs_of(END_STAIRS, "east"))
+    for x in (3, 4):
+        grid.put(x, 14, kz0 - 1, stairs_of(END_STAIRS, "south"))
+        grid.put(x, 14, kz1 + 1, stairs_of(END_STAIRS, "north"))
+    # Cornice of corbels, amethyst at the corners, hip roof and finial.
+    for z in range(kz0, kz1 + 1):
+        grid.put(kx0 - 1, KEEP_TOP, z, stairs_of(BLACK_STAIRS, "east", "top"))
+        grid.put(kx1 + 1, KEEP_TOP, z, stairs_of(BLACK_STAIRS, "west", "top"))
+    for x in range(kx0, kx1 + 1):
+        grid.put(x, KEEP_TOP, kz0 - 1, stairs_of(BLACK_STAIRS, "south", "top"))
+        grid.put(x, KEEP_TOP, kz1 + 1, stairs_of(BLACK_STAIRS, "north", "top"))
+    for x in (kx0 - 1, kx1 + 1):
+        for z in (kz0 - 1, kz1 + 1):
+            grid.put(x, KEEP_TOP, z, AMETHYST)
+    hip = lambda px, pz: min(px - (kx0 - 1), kx1 + 2 - px, pz - (kz0 - 1), kz1 + 2 - pz)
+    keep_roof = [(x, z) for x in range(kx0 - 1, kx1 + 2) for z in range(kz0 - 1, kz1 + 2)]
+
+    def keep_fill(x, z, y_roof):
+        if kx0 <= x <= kx1 and kz0 <= z <= kz1:
+            for y in range(KEEP_EAVE, y_roof):
+                grid.put(x, y, z, END_BRICK)
+
+    ktops = pitched_roof(grid, keep_roof, hip, KEEP_EAVE, roof_stairs,
+                         slab_of("minecraft:deepslate_tile_slab"), DEEP_TILES, keep_fill)
+    peak = max(ktops.values())
+    for (x, z), y in ktops.items():
+        if y == peak and z == 16:
+            grid.put(x, y, z, PURPUR)
+            grid.put(x, y + 1, z, end_rod())
+    for x in (kx0 - 1, kx1 + 1):
+        for z in (kz0 - 1, kz1 + 1):
+            grid.put(x, KEEP_TOP - 1, z, bud("amethyst_cluster", "down"))
 
     # --- ruined west wing --------------------------------------------------
+    def ruin(x, y, z):
+        v = _hash(x, y, z, 17)
+        if v < 0.3:
+            return END_STONE
+        if v < 0.38:
+            return PURPUR
+        return END_BRICK
+
     for x in range(0, 6):
         for z in list(range(1, 13)) + list(range(20, 32)):
             if (x * 5 + z * 7) % 13 == 0:
                 continue
-            grid.put(x, f, z, ruin_mix(x, 0, z))
+            if (x, z) in ((0, kz0 - 1), (1, kz0 - 1), (0, kz1 + 1), (1, kz1 + 1)):
+                continue
+            grid.put(x, f, z, ruin(x, 0, z))
             for y in range(f + 1, 9):
                 grid.air(x, y, z)
-    # Broken outer walls.
-    for z in list(range(1, 13)) + list(range(20, 32)):
-        h = (z * 3) % 5
+    # Broken outer walls: tallest by the keep, falling away from it.
+    for z in list(range(1, 12)) + list(range(21, 32)):
+        h = max(0, min(6, 7 - abs(z - 16) // 2) - (z * 7) % 3)
         for y in range(f + 1, f + 1 + h):
-            grid.put(0, y, z, ruin_mix(0, y, z))
+            grid.put(0, y, z, worn(0, y, z, f + 1, 0.4 if y == f + h else 0.15, seed=6))
+        if h and z % 2:
+            grid.put(0, f + 1 + h, z, stairs_of(END_STAIRS, "east"))
     for x in range(0, 6):
         for z, phase in ((1, 1), (31, 4)):
             h = (x * 2 + phase) % 4
             for y in range(f + 1, f + 1 + h):
-                grid.put(x, y, z, ruin_mix(x, y, z))
+                grid.put(x, y, z, worn(x, y, z, f + 1, 0.4 if y == f + h else 0.15, seed=6))
+            if h:
+                grid.put(x, f + 1 + h, z, slab_of("minecraft:end_stone_brick_slab"))
     # The hall's west wall gave way into the north ruin.
     for z in (10, 11):
         for y in range(f + 1, f + 3):
-            grid.air(6, y, z)
-        grid.put(6, f + 3, z, CRACKED)
-    # Cobwebs, cracked stone, a curse corner and a fallen pillar.
+            grid.air(hx0, y, z)
+        grid.put(hx0, f + 3, z, END_STONE)
+    grid.put(5, f + 1, 10, slab_of("minecraft:end_stone_brick_slab"))
+    grid.put(4, f + 1, 11, stairs_of(END_STAIRS, "west"))
+    # Cobwebs, a curse corner, the fallen pillar, the binder's anvil.
     for pos in ((1, 3, 2), (2, 4, 2), (1, 4, 3), (4, 3, 11), (5, 5, 12), (1, 3, 21), (4, 4, 30),
-                (5, 3, 22), (1, 5, 28), (7, 10, 9), (18, 10, 23), (7, 10, 23)):
+                (5, 3, 22), (1, 5, 28), (7, 10, 9), (17, 10, 23), (7, 10, 23)):
         grid.put(*pos, COBWEB)
     grid.put(2, f, 3, CRYING)
     grid.put(3, f, 3, CRYING)
@@ -1068,6 +1453,7 @@ def build_library() -> Grid:
     grid.put(4, f + 1, 6, pillar("x"))
     grid.put(1, f + 1, 8, pillar("y"))
     grid.put(1, f + 2, 8, pillar("y"))
+    grid.put(1, f + 3, 8, stairs_of(PURPUR_STAIRS, "east", "top"))
     grid.put(4, f + 1, 3, block("minecraft:anvil", {"facing": "north"}))
     grid.put(3, f + 1, 9, BOOKSHELF)
     grid.put(4, f + 1, 9, BOOKSHELF)
@@ -1075,16 +1461,17 @@ def build_library() -> Grid:
     grid.put(2, f + 1, 10, lantern(False))
     grid.put(4, f, 24, AMETHYST)
     grid.put(4, f + 1, 24, bud("amethyst_cluster"))
-    grid.put(3, f + 1, 23, bud("small_amethyst_bud", "west"))
+    grid.put(3, f + 1, 23, bud("small_amethyst_bud"))
     grid.put(2, f + 1, 29, lantern(False))
-    # One cherry tree in the south ruin, leaning toward the courtyard.
-    grid.put(2, 3, 26, log("stripped_cherry_log"))
-    grid.put(2, 4, 26, log("stripped_cherry_log"))
-    grid.put(3, 5, 26, log("cherry_log"))
-    grid.put(3, 6, 26, log("cherry_log"))
-    grid.put(4, 7, 26, log("cherry_log", "x"))
-    for pos in ((4, 8, 26), (5, 7, 26), (3, 7, 27), (4, 7, 25), (5, 8, 27), (3, 8, 25), (2, 7, 26)):
-        grid.put(*pos, leaves())
+    # Chorus has rooted where the floor broke open to the island's end stone.
+    for pos in ((2, f, 26), (3, f, 26), (1, f, 5), (2, f, 5)):
+        grid.put(*pos, END_STONE)
+    chorus(grid, [(2, 3, 26), (2, 4, 26), (2, 5, 26), (3, 5, 26), (3, 6, 26), (3, 7, 26),
+                  (2, 4, 27), (2, 5, 27), (1, 5, 26), (1, 6, 26)],
+           [(3, 8, 26), (2, 6, 27), (1, 7, 26), (2, 6, 26)])
+    chorus(grid, [(1, 3, 5), (1, 4, 5), (2, 4, 5)], [(1, 5, 5), (2, 5, 5)])
+
+    connect(grid)
 
     # --- entities --------------------------------------------------------
     grid.entities.append(shulker_entity(*WATCHER_POS, YAW_EAST, 1))
@@ -1094,17 +1481,22 @@ def build_library() -> Grid:
     return grid
 
 
-def slab_top():
-    return block("minecraft:purpur_slab", {"type": "top", "waterlogged": "false"})
-
-
 # --- tower -----------------------------------------------------------------
 #
-# 13 x 28 x 13. Plinth y 0..1, walls x/z 1 and 11 (y 2..19), interior 2..10,
+# Story: a reading tower and lookout of the same order, its library floor
+# halfway up and the archive chest on the roof under a canopy, watched by the
+# Sentry. The crown is corbelled out over the shaft so the guards on the roof
+# could see the foot of the walls; the seal on the roof chest weeps.
+#
+# 13 x 31 x 13. Plinth y 0..1, walls x/z 1 and 11 (y 2..19), interior 2..10,
 # core 5..7 (solid), walkway ring 4..8 around it, outer band (2..3 / 9..10)
 # carries the spiral stair. Floor planes at y 2, 8, 14 and the roof at 20.
+# Ring 0 (x or z = 0 / 12) carries the exterior: battered base, clasping
+# corner buttresses, string courses, window sills/lintels, the corbelled
+# crown with its parapet and four pinnacles.
 
-TOWER_SIZE = (13, 28, 13)
+TOWER_SIZE = (13, 31, 13)
+TOWER_SPIRE = (3, 30, 9)       # end rod on the needle over the chest canopy
 TOWER_PLANES = (2, 8, 14, 20)
 SENTRY_POS = (6, 21, 6)
 TOWER_CHEST = (3, 21, 9)
@@ -1116,6 +1508,7 @@ TOWER_MOBS = (
     ("scribe", (9, 15, 9), YAW_WEST),      # floor 3
 )
 MERLONS = ((9, 7), (10, 7), (6, 9), (7, 9), (2, 5), (2, 6), (4, 3), (5, 3))
+TOWER_WINDOWS = ((4, 5), (10, 11), (16, 17))      # y pairs per floor
 
 
 def tower_flights():
@@ -1159,14 +1552,48 @@ def tower_holes():
     return holes
 
 
+def tower_floor(x, z):
+    if (x + z) % 4 == 0:
+        return CALCITE
+    return POL_DEEP if (x * 3 + z) % 5 == 0 else DEEP_TILES
+
+
+def tower_wall(x, y, z):
+    # The north face takes the wear (raw end stone low down and on the
+    # corners); the west face under the roof chest weeps crying obsidian.
+    if x == 1 and z == 9 and y in (19, 18, 16, 13):
+        return CRYING
+    wear = 0.35 if z == 1 else 0.0
+    if x in (1, 11) and z in (2, 10) or z in (1, 11) and x in (2, 10):
+        wear += 0.2
+    return worn(x, y, z, 2, wear, seed=13)
+
+
+def _ring0(x, z):
+    return x in (0, 12) or z in (0, 12)
+
+
+def _buttress(x, z):
+    return (x in (0, 1, 11, 12) and z in (0, 1, 11, 12)) and _ring0(x, z)
+
+
+def _inward(x, z):
+    """Facing toward the tower from a ring-0 face cell."""
+    if z == 0:
+        return "south"
+    if z == 12:
+        return "north"
+    return "east" if x == 0 else "west"
+
+
 def build_tower() -> Grid:
     grid = Grid(*TOWER_SIZE)
     for y in (0, 1):
         grid.fill(0, 12, y, y, 0, 12, END_BRICK)
     for x in range(0, 13):
         for z in range(0, 13):
-            if x in (0, 12) or z in (0, 12):
-                grid.put(x, 1, z, PURPUR if (x + z) % 2 == 0 else END_BRICK)
+            if _ring0(x, z):
+                grid.put(x, 1, z, BLACK_BRICK)
     holes = tower_holes()
     for y in range(2, 20):
         for x in range(1, 12):
@@ -1175,19 +1602,17 @@ def build_tower() -> Grid:
                 if edge:
                     if x in (1, 11) and z in (1, 11):
                         grid.put(x, y, z, pillar("y"))
-                    elif 9 <= y <= 12:
-                        grid.put(x, y, z, BOOKSHELF)
-                    elif (x + y + z) % 9 == 0:
-                        grid.put(x, y, z, CRACKED)
+                    elif y == 2:
+                        grid.put(x, y, z, BLACK_BRICK)
                     else:
-                        grid.put(x, y, z, STONE)
+                        grid.put(x, y, z, tower_wall(x, y, z))
                 elif 5 <= x <= 7 and 5 <= z <= 7:
                     grid.put(x, y, z, pillar("y") if (x, z) != (6, 6) else PURPUR)
                 elif y in TOWER_PLANES:
                     if (x, y, z) in holes:
                         grid.air(x, y, z)
                     else:
-                        grid.put(x, y, z, floor_mix(x, z) if y == 2 else STONE)
+                        grid.put(x, y, z, tower_floor(x, z) if y == 2 else DEEP_TILES)
                 else:
                     grid.air(x, y, z)
     # Roof deck over walls and interior.
@@ -1212,19 +1637,77 @@ def build_tower() -> Grid:
         if kind == "stair":
             plane_below = max(p for p in TOWER_PLANES if p < y)
             for below in range(plane_below + 1, y):
-                grid.put(x, below, z, STONE)
+                grid.put(x, below, z, END_BRICK)
 
-    # Door (south, x=6) with an outside step.
+    # --- exterior, ring 0 ---------------------------------------------------
+    for x in range(0, 13):
+        for z in range(0, 13):
+            if not _ring0(x, z):
+                continue
+            if _buttress(x, z):
+                # Clasping corner buttresses, purpur: the full L up to the
+                # second string course, then only the corner to the crown.
+                corner = x in (0, 12) and z in (0, 12)
+                for y in range(2, 19 if corner else 14):
+                    grid.put(x, y, z, pillar("y"))
+                if not corner:
+                    grid.put(x, 14, z, stairs_of(PURPUR_STAIRS, _inward(x, z)))
+                continue
+            # Battered foot of polished blackstone.
+            grid.put(x, 2, z, stairs_of(BLACK_STAIRS, _inward(x, z)))
+            # String courses at the floor lines.
+            for y in (8, 14):
+                grid.put(x, y, z, slab_of("minecraft:deepslate_tile_slab", "top"))
+            # Crown: corbels, then a rim level with the roof deck.
+            grid.put(x, 19, z, stairs_of(BLACK_STAIRS, _inward(x, z), "top"))
+    for x in range(0, 13):
+        for z in range(0, 13):
+            if _ring0(x, z):
+                grid.put(x, 19, z, grid.get(x, 19, z) if not _buttress(x, z) else BLACK_BRICK)
+                grid.put(x, 20, z, BLACK_BRICK)
+                corner = x in (0, 12) and z in (0, 12)
+                if corner:
+                    grid.put(x, 21, z, pillar("y"))
+                    grid.put(x, 22, z, pillar("y"))
+                    grid.put(x, 23, z, lantern(False))
+                else:
+                    grid.put(x, 21, z, wall_post("minecraft:end_stone_brick_wall"))
+            elif x in (1, 11) or z in (1, 11):
+                grid.air(x, 21, z)
+    # Windows: two tall, purple glass, a stair sill and a corbel lintel.
+    for lo, hi in TOWER_WINDOWS:
+        faces = [((6, 1), (6, 0)), ((1, 6), (0, 6)), ((11, 6), (12, 6))]
+        if lo > 5:
+            faces.append(((6, 11), (6, 12)))
+        for (wx, wz), (ox, oz) in faces:
+            for y in (lo, hi):
+                grid.put(wx, y, wz, GLASS)
+            grid.put(ox, lo - 1, oz, stairs_of(END_STAIRS, _inward(ox, oz)))
+            grid.put(ox, hi + 1, oz, stairs_of(TILE_STAIRS, _inward(ox, oz), "top"))
+    # Door (south, x=6) with an outside step, a porch of purpur jambs,
+    # lanterns hung from a slate lintel and a small gable over it.
     for y in range(3, 6):
         grid.air(6, y, 11)
-    grid.put(6, 2, 11, STONE)
+    grid.put(6, 2, 11, BLACK_BRICK)
     grid.put(6, 2, 12, stairs("north"))
-    # Windows.
-    for y in (5, 11, 17):
-        for pos in ((6, y, 1), (1, y, 6), (11, y, 6)):
-            grid.put(*pos, GLASS)
-    for y in (11, 17):
-        grid.put(6, y, 11, GLASS)
+    for x in (5, 7):
+        for y in range(2, 5):
+            grid.put(x, y, 12, pillar("y"))
+        grid.put(x, 5, 12, lantern(True))
+    grid.air(6, 3, 12)
+    grid.air(6, 4, 12)
+    grid.air(6, 5, 12)
+    for x in (5, 6, 7):
+        grid.put(x, 6, 12, stairs_of(TILE_STAIRS, "north", "top"))
+    grid.put(5, 7, 12, stairs_of(TILE_STAIRS, "east"))
+    grid.put(7, 7, 12, stairs_of(TILE_STAIRS, "west"))
+    grid.put(6, 7, 12, DEEP_TILES)
+    # Amethyst crusting the north-east foot of the tower.
+    for x, z in ((9, 0), (10, 0), (12, 9)):
+        grid.put(x, 2, z, AMETHYST)
+    grid.put(9, 3, 0, bud("medium_amethyst_bud"))
+    grid.put(10, 3, 0, bud("small_amethyst_bud"))
+    grid.put(12, 3, 9, bud("amethyst_cluster"))
 
     # Wall lights for the stairs and the rooms (end rods on the outer walls, head height + 1).
     for plane in (2, 8, 14):
@@ -1235,12 +1718,18 @@ def build_tower() -> Grid:
             if pos not in flights and grid.get(*pos) == AIR:
                 grid.put(*pos, end_rod(facing))
 
-    # Floor 2: the library floor. Chiseled shelves on the core, one themed chest.
+    # Floor 2: the library floor. Chiseled shelves on the core, bookcases
+    # against the west and east walls, one themed chest.
     for y, books in ((9, {0, 1, 2, 4}), (10, {1, 3, 5})):
         grid.put(6, y, 5, shelf("north", books))
         grid.put(7, y, 6, shelf("east", books))
         grid.put(6, y, 7, shelf("south", books))
         grid.put(5, y, 6, shelf("west", books))
+    for y in (9, 10, 11):
+        for z in (5, 7):
+            grid.put(2, y, z, BOOKSHELF)
+        for z in (5, 7, 8):
+            grid.put(10, y, z, BOOKSHELF)
     grid.put(*TOWER_FLOOR_CHEST, chest("south", TOWER_FLOOR_TABLE))
     grid.air(TOWER_FLOOR_CHEST[0], TOWER_FLOOR_CHEST[1] + 1, TOWER_FLOOR_CHEST[2])
     grid.put(3, 9, 2, BOOKSHELF)
@@ -1248,13 +1737,10 @@ def build_tower() -> Grid:
     grid.put(2, 9, 3, BOOKSHELF)
     grid.put(2, 9, 4, block("minecraft:lectern", {"facing": "east", "has_book": "false", "powered": "false"}))
 
-    # Roof: parapet slabs, corner lanterns, merlons, the canopy and the spire.
-    for x in range(1, 12):
-        for z in range(1, 12):
-            if x in (1, 11) or z in (1, 11):
-                corner = x in (1, 11) and z in (1, 11)
-                grid.put(x, 21, z, lantern(False) if corner else slab())
-            elif (x, 21, z) not in flights:
+    # Roof: merlons, the canopy over the chest and its spire.
+    for x in range(2, 11):
+        for z in range(2, 11):
+            if (x, 21, z) not in flights:
                 grid.air(x, 21, z)
     for x, z in MERLONS:
         grid.put(x, 21, z, END_BRICK)
@@ -1265,15 +1751,18 @@ def build_tower() -> Grid:
                 grid.put(px, y, pz, pillar("y"))
     for x in range(cx - 1, cx + 2):
         for z in range(cz - 1, cz + 2):
-            grid.put(x, 24, z, slab())
             for y in range(21, 24):
                 if grid.get(x, y, z) is None or grid.get(x, y, z) == AIR:
                     grid.air(x, y, z)
+    canopy = [(x, z) for x in range(cx - 1, cx + 2) for z in range(cz - 1, cz + 2) if (x, z) != (cx, cz)]
+    pitched_roof(grid, canopy, lambda px, pz: min(px - (cx - 1), cx + 2 - px, pz - (cz - 1), cz + 2 - pz),
+                 24, lambda x, y, z: TILE_STAIRS, slab_of("minecraft:deepslate_tile_slab"), DEEP_TILES)
     grid.put(cx, 23, cz, lantern(True))
     grid.put(cx, 24, cz, PURPUR)
-    grid.put(cx, 25, cz, pillar("y"))
-    grid.put(cx, 26, cz, pillar("y"))
-    grid.put(cx, 27, cz, end_rod())
+    for y in range(25, TOWER_SPIRE[1] - 1):
+        grid.put(cx, y, cz, pillar("y"))
+    grid.put(cx, TOWER_SPIRE[1] - 1, cz, AMETHYST)
+    grid.put(*TOWER_SPIRE, end_rod())
     grid.put(*TOWER_CHEST, chest("east", "tower"))
     grid.air(cx, 22, cz)
 
@@ -1284,6 +1773,7 @@ def build_tower() -> Grid:
                 if grid.get(x, y, z) is None:
                     grid.air(x, y, z)
 
+    connect(grid)
     grid.entities.append(shulker_entity(*SENTRY_POS, YAW_SOUTH, 2))
     for enemy, pos, yaw in TOWER_MOBS:
         grid.entities.append(bound_entity(enemy, *pos, yaw))
@@ -1298,13 +1788,15 @@ LIGHT = {
     "minecraft:pearlescent_froglight": 15,
     "minecraft:amethyst_cluster": 5,
     "minecraft:large_amethyst_bud": 4,
+    "minecraft:soul_lantern": 10,
+    "minecraft:crying_obsidian": 10,
 }
 # Blocks light passes through in this conservative model; everything else
 # (and every cell outside the template) is opaque.
 CLEAR = {
     "minecraft:air", "minecraft:lantern", "minecraft:end_rod", "minecraft:cobweb", "minecraft:candle",
     "minecraft:amethyst_cluster", "minecraft:large_amethyst_bud", "minecraft:medium_amethyst_bud",
-    "minecraft:small_amethyst_bud",
+    "minecraft:small_amethyst_bud", "minecraft:soul_lantern", "minecraft:iron_chain",
 }
 
 
@@ -1337,6 +1829,18 @@ def block_light(blocks, size):
                 level[n] = nxt
                 queue.append(n)
     return level
+
+
+# Blocks that make no sense on an End island (overworld masonry, moss,
+# nether growth, ocean blocks). The order built from end stone, purpur,
+# deepslate, blackstone and amethyst.
+OUT_OF_PLACE = {
+    "minecraft:stone_bricks", "minecraft:cracked_stone_bricks", "minecraft:mossy_stone_bricks",
+    "minecraft:cobblestone", "minecraft:mossy_cobblestone", "minecraft:moss_block", "minecraft:moss_carpet",
+    "minecraft:cherry_log", "minecraft:stripped_cherry_log", "minecraft:cherry_leaves",
+    "minecraft:warped_wart_block", "minecraft:nether_wart_block", "minecraft:prismarine",
+    "minecraft:prismarine_bricks", "minecraft:dark_prismarine", "minecraft:sculk", "minecraft:vine",
+}
 
 
 def palette_ids(root):
@@ -1440,15 +1944,15 @@ def assert_library(path: Path) -> None:
     if root["size"] != list(LIB_SIZE) or max(LIB_SIZE[0], LIB_SIZE[2]) > 48:
         raise SystemExit(f"library size {root['size']}")
     ids = set(palette_ids(root))
-    if any("netherrack" in name or "netherite" in name for name in ids):
-        raise SystemExit("library uses a forbidden block")
+    if any("netherrack" in name or "netherite" in name for name in ids) or ids & OUT_OF_PLACE:
+        raise SystemExit(f"library uses a forbidden block {ids & OUT_OF_PLACE}")
     for required in (
         "minecraft:end_stone_bricks", "minecraft:purpur_block", "minecraft:purpur_stairs", "minecraft:cobweb",
-        "minecraft:cherry_log", "minecraft:stripped_cherry_log", "minecraft:cherry_leaves",
+        "minecraft:chorus_plant", "minecraft:chorus_flower", "minecraft:end_stone",
         "minecraft:bookshelf", "minecraft:chiseled_bookshelf", "minecraft:anvil",
         "minecraft:purple_stained_glass", "minecraft:purple_stained_glass_pane",
         "minecraft:lantern", "minecraft:end_rod", "minecraft:candle", "minecraft:crying_obsidian",
-        "minecraft:amethyst_block", "minecraft:cracked_stone_bricks", "minecraft:chest",
+        "minecraft:amethyst_block", "minecraft:deepslate_tile_stairs", "minecraft:chest",
     ):
         if required not in ids:
             raise SystemExit(f"library missing {required}")
@@ -1473,7 +1977,7 @@ def assert_library(path: Path) -> None:
     for pos in LIB_CUSTODIANS:
         if not standable(blocks, pos):
             raise SystemExit(f"custodian {pos} has no room")
-    if not standable(blocks, LIB_SCRIBE) or bid(blocks, (LIB_SCRIBE[0], 6, LIB_SCRIBE[2])) != "minecraft:stone_bricks":
+    if not standable(blocks, LIB_SCRIBE) or bid(blocks, (LIB_SCRIBE[0], 6, LIB_SCRIBE[2])) != GALLERY_FLOOR[0]:
         raise SystemExit("scribe is not on the gallery")
 
     # Arena: one floor level, nothing in the way but the dais and the pillars.
@@ -1513,7 +2017,7 @@ def assert_library(path: Path) -> None:
         if not reach:
             raise SystemExit(f"pillar {x0},{z0} out of lift reach")
     scars = sum(1 for x in range(26, 37) for z in range(11, 22)
-                if bid(blocks, (x, LIB_FLOOR, z)) in ("minecraft:cracked_stone_bricks", "minecraft:amethyst_block"))
+                if bid(blocks, (x, LIB_FLOOR, z)) in ("minecraft:end_stone", "minecraft:amethyst_block"))
     if scars < 8:
         raise SystemExit("too few scars near the dais")
     # Path: gate -> arena -> hall door -> vault door are open at walking height.
@@ -1543,8 +2047,8 @@ def assert_tower(path: Path) -> None:
     if root["size"] != list(TOWER_SIZE):
         raise SystemExit(f"tower size {root['size']}")
     ids = set(palette_ids(root))
-    if any("netherrack" in name for name in ids):
-        raise SystemExit("tower netherrack")
+    if any("netherrack" in name for name in ids) or ids & OUT_OF_PLACE:
+        raise SystemExit(f"tower uses a forbidden block {ids & OUT_OF_PLACE}")
     blocks = block_index(root)
     tables = check_chests(blocks, "tower")
     if tables != {"tower": [TOWER_CHEST], TOWER_FLOOR_TABLE: [TOWER_FLOOR_CHEST]}:
@@ -1568,7 +2072,7 @@ def assert_tower(path: Path) -> None:
     if bid(blocks, (6, 0, 6)) != "minecraft:end_stone_bricks" or bid(blocks, (0, 0, 0)) != "minecraft:end_stone_bricks":
         raise SystemExit("tower plinth")
     cx, cy, cz = TOWER_CHEST
-    if bid(blocks, (cx, 24, cz)) != "minecraft:purpur_block" or bid(blocks, (cx, 27, cz)) != "minecraft:end_rod":
+    if bid(blocks, (cx, 24, cz)) != "minecraft:purpur_block" or bid(blocks, TOWER_SPIRE) != "minecraft:end_rod":
         raise SystemExit("tower canopy / spire")
     merlons = [pos for pos in ((x, 21, z) for x, z in MERLONS) if bid(blocks, pos) == "minecraft:end_stone_bricks"]
     if len(merlons) != len(MERLONS) or any(bid(blocks, (x, 22, z)) != "minecraft:air" for x, _, z in merlons):
@@ -1614,7 +2118,7 @@ MAP_LEGEND = (
     "`#` wall/solid  `.` floor  `+` froglight in the floor  `O` liftable cover pillar  "
     "`D` dais  `W` Purpur Watcher  `Y` Archive Sentry  `K` Custodian  `S` Scribe  "
     "`c` loot chest  `V` sealed chest  `L` lectern  `B` bookshelf  `/` stair  "
-    "`*` light  `%` cobweb  `t` tree  `-` slab  `_` hole/drop  blank = untouched terrain"
+    "`*` light  `%` cobweb  `t` chorus  `-` slab  `_` hole/drop  blank = untouched terrain"
 )
 
 
@@ -1636,7 +2140,7 @@ def map_symbol(grid, x, y, z, marks):
         return "*"
     if name == "minecraft:cobweb":
         return "%"
-    if name and "cherry" in name:
+    if name and "chorus" in name:
         return "t"
     if name and name.endswith("_slab"):
         return "-"
@@ -1656,7 +2160,7 @@ def map_symbol(grid, x, y, z, marks):
     return "."
 
 
-def render_map(grid, y, title, xs=None):
+def render_map(grid, y, title, xs=None, zs=None):
     marks = {}
     for entity in grid.entities:
         ex, ey, ez = entity["blockPos"].values
@@ -1669,11 +2173,12 @@ def render_map(grid, y, title, xs=None):
             marks[(ex, ez)] = "K" if nbt["BukkitValues"]["violetarchive:enemy"] == "custodian" else "S"
     sx, _, sz = grid.size
     xs = xs or range(sx)
+    zs = zs or range(sz)
     header = "    " + "".join(str(x // 10) if x % 10 == 0 else " " for x in xs)
     header2 = "    " + "".join(str(x % 10) for x in xs)
     lines = [f"{title} (floor blocks at y={y}, walking level y={y + 1}; x to the right, z down)", "",
              "```", header, header2]
-    for z in range(sz):
+    for z in zs:
         row = "".join(map_symbol(grid, x, y, z, marks) for x in xs)
         lines.append(f"{z:>3} {row.rstrip()}")
     lines.append("```")
@@ -1693,9 +2198,11 @@ def write_maps(library: Grid, tower: Grid) -> None:
     parts.append(render_map(library, 2, "### Library, ground floor"))
     parts.append("")
     parts.append(render_map(library, 6, "### Library hall, gallery level", range(0, 20)))
+    inside = range(1, TOWER_SIZE[0] - 1)    # floors: walls and rooms; the roof map shows the crown too
     for plane, title in ((2, "floor 1"), (8, "floor 2"), (14, "floor 3"), (20, "roof")):
         parts.append("")
-        parts.append(render_map(tower, plane, f"### Tower, {title}"))
+        area = (None, None) if plane == 20 else (inside, inside)
+        parts.append(render_map(tower, plane, f"### Tower, {title}", *area))
     body = "\n".join(parts)
     head, rest = text.split(MAP_START, 1)
     _, tail = rest.split(MAP_END, 1)

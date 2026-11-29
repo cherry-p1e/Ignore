@@ -227,40 +227,46 @@ Bound shared rules:
 
 Both buildings are static, deterministic templates written by `tools/generate_pack.py` and placed by the datapack as single-piece jigsaw structures. The game rotates the template at placement. Template mobs are undressed vanilla mobs with `PersistenceRequired` and `BukkitValues {"violetarchive:enemy": "custodian" | "scribe"}`. The Bound module dresses them (equipment, attributes, brain) **one tick after they join the world**, on chunk load and on plugin enable. Chest and guard are armed during generation and share a `violetarchive:lock_id` derived from the placement cell.
 
-### Library (45 x 16 x 33)
+### Look
+
+Both buildings are built from the island they stand on, by the same order, so they read as one family: walls of end stone bricks (worn back to raw end stone at the foot of walls, on corners and on the side that took damage), a frame of purpur pillars, dark deepslate-tile roofs and a polished blackstone plinth, and amethyst, purple glass, crying obsidian, end rods and lanterns on iron chains as accents. There is no overworld stone, moss, cobblestone or growing wood (wood appears only as furniture: shelves, lecterns, chests): nothing grows or rains in the End. Wear is the Watcher's scars in the yard, amethyst seeping from the seals, a crying-obsidian streak under the tower's roof chest, and chorus rooted in the ruined wing.
+
+### Library (45 x 30 x 33)
+
+The order's lending library. Its west wing fell long ago, the vault behind it was walled up into a sealed keep, and the Purpur Watcher was set in the yard. From the gate the arena, the dais and the hall's east gable with its rose window line up on one axis, with the keep rising behind the gable.
 
 Entrance → courtyard arena → reading hall → vault. Ground floor blocks at y = 2, walking level y = 3. Coordinates are template coordinates: origin at the north-west bottom corner, +x east, +z south.
 
 | Part | Where | Contents |
 |---|---|---|
-| Approach | x = 44, z = 11..21 | gate posts with end rods, lectern "The Watcher" (44,3,12) |
-| Courtyard | x = 20..42, z = 5..27 (23 x 23), no ceiling | purpur/end-stone-brick floor, froglight grid every 6 blocks, cracked bricks and amethyst as "thrown stone" scars |
+| Approach and gate | x = 43..44, z = 11..21 | purpur jambs with a blackstone pointed arch and a lantern on a chain, lectern "The Watcher" (44,3,12) |
+| Courtyard | x = 20..42, z = 5..27 (23 x 23), no ceiling | end-stone-brick floor with purpur rings and axes and a dark border, froglight grid every 6 blocks, raw end stone and amethyst as "thrown stone" scars |
 | Dais | x = 30..32, z = 15..17 | Purpur Watcher at (31,4,16) |
 | Cover pillars | 4 x (2x2x4) at x = 26..27 / 35..36, z = 11..12 / 20..21 | liftable purpur and end stone bricks: the Watcher can throw your cover |
-| Low broken walls | z = 4, z = 28, x = 43 (gate z = 14..18) | 0-3 blocks high, lanterns |
-| Reading hall | x = 7..18, z = 9..23, y = 3..11, door at x = 19 | shelf rows, chiseled bookshelves, lecterns "The Ledger" (12,3,12) and "The Vault" (12,3,20) |
+| Low broken walls | z = 4, z = 28, x = 43 (gate z = 14..18) | whole next to the purpur posts, torn down mid-span; lanterns on the posts |
+| Reading hall | x = 7..18, z = 9..23, y = 3..11, door at x = 19 | steep slate gable roof (ridge y = 21) with a flèche, lean-to roofs over the alcoves and clerestory windows; shelf rows, chiseled bookshelves, lecterns "The Ledger" (12,3,12) and "The Vault" (12,3,20) |
 | Alcoves | north z = 6..7, south z = 25..26 | chests: swords, bows, armor, tools (north); depths, mending, curses, supplies (south) |
 | Gallery | x = 7..10, floor y = 6 | Archive Scribe (8,7,16), stair at x = 7 |
 | Vault door | (6,3..4,16) | two Archive Custodians at (8,3,15) and (8,3,17) |
-| Vault | x = 2..5, z = 14..18 | sealed chest (2,3,16), 29 blocks from the Watcher |
-| Ruined west wing | x = 0..5 | cobwebs, cracked/mossy stone, fallen pillar, anvil, cherry tree, breach into the hall |
+| Vault keep | x = 1..6, z = 13..19, walls to y = 23, hip roof to y = 28 | vault x = 2..5, z = 14..18 with the sealed chest (2,3,16), 29 blocks from the Watcher; the seal mark on the west face |
+| Ruined west wing | x = 0..5 | broken end stone walls, cobwebs, fallen pillar, anvil, chorus, breach into the hall |
 
-### Tower (13 x 28 x 13)
+### Tower (13 x 31 x 13)
 
-A spiral stair runs in the outer band around a solid core. Floor planes are at y = 2, 8, 14 and the roof at y = 20. Each flight has 5 steps and a landing, with two blocks of headroom. Froglights and end rods light every floor.
+A reading tower and lookout of the same order. A spiral stair runs in the outer band around a solid core. Floor planes are at y = 2, 8, 14 and the roof at y = 20. Each flight has 5 steps and a landing, with two blocks of headroom. Froglights and end rods light every floor. Outside: purpur corner buttresses, string courses, two-high windows, a corbelled blackstone crown with a parapet and four lantern pinnacles, a porch at the door.
 
 | Floor | Contents |
 |---|---|
 | 1 (y = 3..7) | door south (6,3..5,11); one Custodian at (3,3,3) |
-| 2 (y = 9..13) | library floor: bookshelf walls, chiseled shelves, `mending` loot chest (2,9,2), empty lectern |
+| 2 (y = 9..13) | library floor: bookcases, chiseled shelves, `mending` loot chest (2,9,2), empty lectern |
 | 3 (y = 15..19) | Custodian (7,15,9) in front of the Scribe (9,15,9) |
-| Roof (y = 21) | Archive Sentry (6,21,6); 4 waist-high merlons; sealed chest (3,21,9) under a canopy with a spire; slab parapet, corner lanterns |
+| Roof (y = 21) | Archive Sentry (6,21,6); 4 waist-high merlons; sealed chest (3,21,9) under a canopy with a needle spire; parapet wall, corner pinnacles with lanterns |
 
 ### Maps
 
 These maps are generated: `python3 tools/generate_pack.py` rewrites them in `docs/parts/buildings.md` together with the templates and loot tables. Copy them here again after regenerating.
 
-`#` wall/solid  `.` floor  `+` froglight in the floor  `O` liftable cover pillar  `D` dais  `W` Purpur Watcher  `Y` Archive Sentry  `K` Custodian  `S` Scribe  `c` loot chest  `V` sealed chest  `L` lectern  `B` bookshelf  `/` stair  `*` light  `%` cobweb  `t` tree  `-` slab  `_` hole/drop  blank = untouched terrain
+`#` wall/solid  `.` floor  `+` froglight in the floor  `O` liftable cover pillar  `D` dais  `W` Purpur Watcher  `Y` Archive Sentry  `K` Custodian  `S` Scribe  `c` loot chest  `V` sealed chest  `L` lectern  `B` bookshelf  `/` stair  `*` light  `%` cobweb  `t` chorus  `-` slab  `_` hole/drop  blank = untouched terrain
 
 #### Library, ground floor (floor blocks at y=2, walking level y=3; x to the right, z down)
 
@@ -269,36 +275,36 @@ These maps are generated: `python3 tools/generate_pack.py` rewrites them in `doc
     012345678901234567890123456789012345678901234
   0 
   1 ######
-  2 #%...
+  2 .%...
   3 # ..#.
-  4 #.....             #########.####.########.#
-  5 ...... #############.......................#
+  4 ......             #####..###########.#.####
+  5 .t.... #############.......................#
   6 #.###. #cB#cB#cB#cB#.......................#
   7 #..... #..#..#..#..#..+.....+.....+.....+..#
   8 ##....##..B..B..B..#.......................#
   9 #..BB.#............#.......................#
- 10 ..*................#.......................#
- 11 #...%.........BBBB.#......OO.......OO........
- 12 #... .#.....L......#......OO.......OO......#L
- 13  ######............#..+.....+.....+.....+..#.
+ 10 #.*..-.............#.......................#
+ 11 #...%.........BBBB.#......OO.......OO......#.
+ 12 ##.. .#.....L......#......OO.......OO......#L
+ 13 #######............#..+.....+.....+.....+..#.
  14  ##..##.........+..#.........................
  15  #....#.K.....................DDD............
  16  #V..........+................DWD............
  17  #....#.K.....................DDD............
  18  ##...#.........+..#.........................
- 19  ######............#..+.....+.....+.....+..#.
- 20 ......##....L......#......OO.......OO......#*
+ 19 #######............#..+.....+.....+.....+..#.
+ 20 ##....##....L......#......OO.......OO......#*
  21 #%....##......BBBB.#......OO.......OO......#.
  22 #.. .%##...........#.......................#
- 23 #..#..#/...........#.......................#
+ 23 #..#..#/.B.........#.......................#
  24 #...#.##..B..B..B..#.......................#
- 25 .... . #..#..#..#..#..+.....+.....+.....+...
- 26 #.t... #cB#cB#cB#cB#.......................#
+ 25 #... . #..#..#..#..#..+.....+.....+.....+..#
+ 26  .t... #cB#cB#cB#cB#.......................#
  27 #..... #############.......................#
- 28 #....              ####.####.########.####.#
- 29 # *...
+ 28 .....              #####..###########.#.####
+ 29 . *...
  30 ......
- 31 ##.#.#
+ 31 .#.#.#
  32 
 ```
 
@@ -308,34 +314,34 @@ These maps are generated: `python3 tools/generate_pack.py` rewrites them in `doc
     0         1         
     01234567890123456789
   0 
-  1 ______
+  1 _._._.
   2 _____
-  3 . ____
-  4 ______             .
-  5 ______
-  6 __ ___
-  7 ______
-  8 ._____#####BBBBBBBB#
-  9 ___ __B*..-________#
- 10 ______B...-________#
- 11 ______B...-____.___#
- 12 ____ _B...-________#
- 13  .....B*..-________#
- 14  .....B...-________#
- 15  .....B...-________#
- 16  .....B.S.-________#
- 17  .....B...-________#
- 18  .....B...-________#
- 19  .....B...-________#
- 20 ______B/..-________#
- 21 ______B_..-____.___#
- 22 ___ __B_..-________#
- 23 ._____B_..-________#
+  3 _ ____
+  4 ______             *
+  5 ______ /////////////
+  6 __ ___ /////////////
+  7 ______ #############
+  8 ______#####BBBBBBBB#
+  9 /__ __B*..-_______#/
+ 10 ______B...-_______#/
+ 11 /_____B...-____.___#
+ 12 ##__ _B...-_______#/
+ 13 ######B*..-_______#/
+ 14  #####B...-________#
+ 15  #####B...-________#
+ 16  #####B.S.-________#
+ 17  #####B...-________#
+ 18  #####B...-________#
+ 19 ######B...-_______#/
+ 20 ##____B/..-_______#/
+ 21 #_____B_..-____.___#
+ 22 ___ __B_..-_______#/
+ 23 ______B_..-_______#/
  24 ______#####BBBBBBBB#
- 25 ____t_
- 26  _t.tt
- 27 ___t__
- 28 .____              .
+ 25 ____ _ #############
+ 26  t.t__ /////////////
+ 27 __.___ /////////////
+ 28 _____              *
  29 _ ____
  30 ______
  31 ______
@@ -345,61 +351,55 @@ These maps are generated: `python3 tools/generate_pack.py` rewrites them in `doc
 #### Tower, floor 1 (floor blocks at y=2, walking level y=3; x to the right, z down)
 
 ```
-    0         1  
-    0123456789012
-  0 
-  1  ###########
-  2  #../####..#
-  3  #.K/####..#
-  4  #..+...+###
-  5  #...###...#
-  6  #.+.###.+.#
-  7  #...###...#
-  8  #..+...+..#
-  9  #....+....#
- 10  #.........#
- 11  #####.#####
- 12       /
+             1 
+    12345678901
+  1 ###########
+  2 #../####..#
+  3 #.K/####..#
+  4 #..+...+###
+  5 #...###...#
+  6 #.+.###.+.#
+  7 #...###...#
+  8 #..+...+..#
+  9 #....+....#
+ 10 #.........#
+ 11 #####.#####
 ```
 
 #### Tower, floor 2 (floor blocks at y=8, walking level y=9; x to the right, z down)
 
 ```
-    0         1  
-    0123456789012
-  0 
-  1  #BBBBBBBBB#
-  2  BcB.._____B
-  3  BB..._____B
-  4  BL.+...+//B
-  5  B...#B#...B
-  6  B.+.B#B.+.B
-  7  B...#B#...B
-  8  B##+...+..B
-  9  B..####/..B
- 10  B..####/..B
- 11  #BBBBBBBBB#
- 12 
+             1 
+    12345678901
+  1 ###########
+  2 #cB.._____#
+  3 #B..._____#
+  4 #L.+...+//#
+  5 #B..#B#..B#
+  6 #.+.B#B.+.#
+  7 #B..#B#..B#
+  8 ###+...+.B#
+  9 #..####/..#
+ 10 #..####/..#
+ 11 ###########
 ```
 
 #### Tower, floor 3 (floor blocks at y=14, walking level y=15; x to the right, z down)
 
 ```
-    0         1  
-    0123456789012
-  0 
-  1  ###########
-  2  #../####..#
-  3  #../####..#
-  4  #..+...+###
-  5  #...###...#
-  6  #.+.###.+.#
-  7  #...###...#
-  8  #//+...+..#
-  9  #_____K.S.#
- 10  #_____....#
- 11  ###########
- 12 
+             1 
+    12345678901
+  1 ###########
+  2 #../####..#
+  3 #../####..#
+  4 #..+...+###
+  5 #...###...#
+  6 #.+.###.+.#
+  7 #...###...#
+  8 #//+...+..#
+  9 #_____K.S.#
+ 10 #_____....#
+ 11 ###########
 ```
 
 #### Tower, roof (floor blocks at y=20, walking level y=21; x to the right, z down)
@@ -407,19 +407,19 @@ These maps are generated: `python3 tools/generate_pack.py` rewrites them in `doc
 ```
     0         1  
     0123456789012
-  0 _____________
-  1 _*---------*_
-  2 _-...._____-_
-  3 _-..##_____-_
-  4 _-..+...+//-_
-  5 _-#........-_
-  6 _-#+..Y..+.-_
-  7 _-.......##-_
-  8 _-#.#...+..-_
-  9 _-.V..##...-_
- 10 _-#.#......-_
- 11 _*---------*_
- 12 _____________
+  0 #############
+  1 #...........#
+  2 #....._____.#
+  3 #...##_____.#
+  4 #...+...+//.#
+  5 #.#.........#
+  6 #.#+..Y..+..#
+  7 #........##.#
+  8 #.#.#...+...#
+  9 #..V..##....#
+ 10 #.#.#.......#
+ 11 #...........#
+ 12 #############
 ```
 
 ### Generation settings
