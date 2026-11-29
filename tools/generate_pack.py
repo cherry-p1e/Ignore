@@ -1119,6 +1119,12 @@ def build_library() -> Grid:
         for y in range(f + 1, f + 6):
             grid.air(44, y, z)
     grid.put(44, f + 1, 20, lantern(False))
+    # Steps up the plinth through the gate: the ground meets the template at
+    # y 0 (top at 1), the yard floor is the top of y 2. Two half steps.
+    for z in range(14, 19):
+        grid.put(44, f - 1, z, stairs_of(BLACK_STAIRS, "west"))
+        grid.air(44, f, z)
+        grid.put(43, f, z, stairs_of(BLACK_STAIRS, "west"))
 
     # --- reading hall ----------------------------------------------------
     # Shell: walls x 6 / 19, z 8 / 24, y 3..11, interior air x 7..18 z 9..23.
@@ -1688,12 +1694,16 @@ def build_tower() -> Grid:
     # lanterns hung from a slate lintel and a small gable over it.
     for y in range(3, 6):
         grid.air(6, y, 11)
-    grid.put(6, 2, 11, BLACK_BRICK)
-    grid.put(6, 2, 12, stairs("north"))
+    # Two half steps from the ground (template y 0) to the floor (top of y 2):
+    # a purpur step set into the foundation course, then a blackstone
+    # threshold; a single step at y 2 would be a 1.5 block climb.
+    grid.put(6, 2, 11, stairs_of(BLACK_STAIRS, "north"))
+    grid.put(6, 1, 12, stairs("north"))
     for x in (5, 7):
         for y in range(2, 5):
             grid.put(x, y, 12, pillar("y"))
         grid.put(x, 5, 12, lantern(True))
+    grid.air(6, 2, 12)
     grid.air(6, 3, 12)
     grid.air(6, 4, 12)
     grid.air(6, 5, 12)
@@ -2024,6 +2034,11 @@ def assert_library(path: Path) -> None:
     for pos in ((43, 3, 16), (44, 3, 16), (19, 3, 16), (19, 4, 16), (6, 3, 16), (6, 4, 16)):
         if bid(blocks, pos) != "minecraft:air":
             raise SystemExit(f"path blocked at {pos}")
+    # Gate steps: from the ground (top of y 0) up to the yard floor in half steps.
+    for z in range(14, 19):
+        if bid(blocks, (44, 1, z)) != BLACK_STAIRS or bid(blocks, (43, 2, z)) != BLACK_STAIRS \
+                or bid(blocks, (44, 2, z)) != "minecraft:air":
+            raise SystemExit(f"gate steps at z {z}")
     # Gallery stair: every step has two blocks of headroom.
     for z, y in ((23, 3), (22, 4), (21, 5), (20, 6)):
         if bid(blocks, (7, y, z)) != "minecraft:purpur_stairs":
@@ -2051,6 +2066,10 @@ def assert_tower(path: Path) -> None:
         raise SystemExit(f"tower uses a forbidden block {ids & OUT_OF_PLACE}")
     blocks = block_index(root)
     tables = check_chests(blocks, "tower")
+    # Door steps: ground (top of y 0) -> foundation step -> threshold -> floor.
+    if bid(blocks, (6, 1, 12)) != "minecraft:purpur_stairs" or bid(blocks, (6, 2, 11)) != BLACK_STAIRS \
+            or any(bid(blocks, (6, y, 12)) != "minecraft:air" for y in (2, 3, 4)):
+        raise SystemExit("tower door steps")
     if tables != {"tower": [TOWER_CHEST], TOWER_FLOOR_TABLE: [TOWER_FLOOR_CHEST]}:
         raise SystemExit(f"tower chests {tables}")
     marked = [pos for pos, (state, nbt) in blocks.items() if nbt and "PublicBukkitValues" in nbt]
