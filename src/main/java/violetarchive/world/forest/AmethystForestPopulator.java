@@ -230,7 +230,7 @@ public final class AmethystForestPopulator extends BlockPopulator {
      * only the few blocks just under it: city roofs and walls are what a top
      * scan meets first, so the deep island interior is never read.
      */
-    private static boolean containsCity(WorldInfo worldInfo, LimitedRegion region, int chunkX, int chunkZ) {
+    public static boolean containsCity(WorldInfo worldInfo, LimitedRegion region, int chunkX, int chunkZ) {
         int buffer = region.getBuffer();
         int minX = (chunkX << 4) - buffer;
         int maxX = (chunkX << 4) + 16 + buffer;

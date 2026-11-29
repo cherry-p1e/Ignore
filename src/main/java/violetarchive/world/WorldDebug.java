@@ -25,6 +25,8 @@ import violetarchive.Keys;
 import violetarchive.debug.DebugRoot;
 import violetarchive.world.forest.ForestBiome;
 import violetarchive.world.forest.ForestNoise;
+import violetarchive.world.frost.FrostNoise;
+import violetarchive.world.frost.FrostPopulator;
 import violetarchive.world.sentry.SentryBrain;
 import violetarchive.world.shardling.Shardling;
 
@@ -39,11 +41,13 @@ final class WorldDebug {
 
     static void register(LiteralArgumentBuilder<CommandSourceStack> node, WorldModule module) {
         node.executes(ctx -> reply(ctx.getSource(),
-                        "locate forest, tp forest, spawn shardling [n], spawn sentry, wake, inspect, selftest, selftest-report"))
+                        "locate forest|frost, tp forest|frost, spawn shardling [n], spawn sentry, wake, inspect, selftest, selftest-report"))
                 .then(Commands.literal("locate")
-                        .then(Commands.literal("forest").executes(ctx -> forest(ctx.getSource(), false))))
+                        .then(Commands.literal("forest").executes(ctx -> forest(ctx.getSource(), false)))
+                        .then(Commands.literal("frost").executes(ctx -> frost(ctx.getSource(), module, false))))
                 .then(Commands.literal("tp")
-                        .then(Commands.literal("forest").executes(ctx -> forest(ctx.getSource(), true))))
+                        .then(Commands.literal("forest").executes(ctx -> forest(ctx.getSource(), true)))
+                        .then(Commands.literal("frost").executes(ctx -> frost(ctx.getSource(), module, true))))
                 .then(Commands.literal("spawn")
                         .then(Commands.literal("shardling")
                                 .executes(ctx -> spawnShardlings(ctx.getSource(), module, 1))
@@ -167,6 +171,118 @@ final class WorldDebug {
         return found;
     }
 
+    // ---- locate / tp frost ----
+
+    private static int frost(CommandSourceStack source, WorldModule module, boolean teleport) {
+        CommandSender sender = source.getSender();
+        World end = end();
+        if (end == null) {
+            return reply(source, "no End world is loaded");
+        }
+        Player player = source.getExecutor() instanceof Player p ? p : sender instanceof Player p2 ? p2 : null;
+        if (teleport && player == null) {
+            return reply(source, "tp frost needs a player");
+        }
+        FrostPopulator populator = module.frost();
+        if (populator == null || !populator.tuning().enabled()) {
+            return reply(source, "frozen underside is disabled (world.frost.enabled)");
+        }
+        FrostNoise field = populator.noise(end.getSeed());
+        int preferX = player != null && player.getWorld() == end ? player.getLocation().getBlockX() : 0;
+        int preferZ = player != null && player.getWorld() == end ? player.getLocation().getBlockZ() : 0;
+        List<int[]> chunks = frostChunks(field, preferX, preferZ);
+        if (chunks.isEmpty()) {
+            return reply(source, "no frozen chunk found within 280 chunks");
+        }
+        int[] first = chunks.getFirst();
+        long cx = first[0] * 16L + 8L;
+        long cz = first[1] * 16L + 8L;
+        reply(source, "frost chunk " + first[0] + " " + first[1] + " block " + cx + " " + cz
+                + " intensity " + String.format(java.util.Locale.ROOT, "%.2f", field.intensity((int) cx, (int) cz))
+                + " origin-distance " + Math.round(Math.hypot(cx, cz)) + " (frozen only under islands)");
+        reply(source, populator.stats());
+        int[] hero = populator.nearestHero(preferX, preferZ);
+        if (hero != null) {
+            reply(source, "nearest recent hero spike hangs from " + hero[0] + " " + hero[1] + " " + hero[2]);
+        }
+        int[] fungus = populator.nearestBigFungus(preferX, preferZ);
+        if (fungus != null) {
+            reply(source, "nearest recent big fungus hangs from " + fungus[0] + " " + fungus[1] + " " + fungus[2]);
+        }
+        if (teleport) {
+            tryFrost(sender, player, end, chunks, 0);
+        }
+        return 1;
+    }
+
+    /** Fully frozen chunk centres near a spot, nearest first (pure, no chunk loading). */
+    static List<int[]> frostChunks(FrostNoise field, int preferX, int preferZ) {
+        List<int[]> found = new ArrayList<>();
+        int originX = preferX >> 4;
+        int originZ = preferZ >> 4;
+        for (int radius = 0; radius <= 280 && found.size() < 24; radius++) {
+            for (int dx = -radius; dx <= radius && found.size() < 24; dx++) {
+                for (int dz = -radius; dz <= radius && found.size() < 24; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) {
+                        continue;
+                    }
+                    int x = originX + dx;
+                    int z = originZ + dz;
+                    if (field.intensity(x * 16 + 8, z * 16 + 8) >= 0.9) {
+                        found.add(new int[] {x, z});
+                    }
+                }
+            }
+        }
+        found.sort(Comparator.comparingLong(c -> {
+            long dx = c[0] * 16L + 8L - preferX;
+            long dz = c[1] * 16L + 8L - preferZ;
+            return dx * dx + dz * dz;
+        }));
+        return found;
+    }
+
+    /**
+     * Loads candidate chunks one by one (async) until one has an island, then
+     * teleports there: under the belly, looking up, if the player can fly;
+     * onto the island top otherwise.
+     */
+    private static void tryFrost(CommandSender out, Player player, World end, List<int[]> chunks, int index) {
+        if (index >= chunks.size() || !player.isOnline()) {
+            DebugRoot.say(out, "frozen chunks nearby had no island");
+            return;
+        }
+        int[] chunk = chunks.get(index);
+        end.getChunkAtAsync(chunk[0], chunk[1]).thenAccept(loaded -> {
+            int x = chunk[0] * 16 + 8;
+            int z = chunk[1] * 16 + 8;
+            int top = end.getHighestBlockYAt(x, z, HeightMap.MOTION_BLOCKING);
+            if (end.getBlockAt(x, top, z).getType().isAir() || top <= end.getMinHeight()) {
+                tryFrost(out, player, end, chunks, index + 1);
+                return;
+            }
+            int bottom = top;
+            while (bottom - 1 > end.getMinHeight() && !end.getBlockAt(x, bottom - 1, z).getType().isAir()) {
+                bottom--;
+            }
+            boolean fly = player.getAllowFlight() || player.getGameMode() == org.bukkit.GameMode.SPECTATOR;
+            Location to = fly
+                    ? new Location(end, x + 0.5, Math.max(end.getMinHeight() + 2, bottom - 12), z + 0.5, 0, -55)
+                    : new Location(end, x + 0.5, top + 1, z + 0.5);
+            int under = bottom;
+            player.teleportAsync(to).thenAccept(moved -> {
+                if (fly) {
+                    player.setFlying(true);
+                }
+                DebugRoot.say(out, "island top " + top + " underside " + under
+                        + " biome below " + ForestBiome.name(end.getBiome(x, Math.max(end.getMinHeight(), under - 6), z))
+                        + " on top " + ForestBiome.name(end.getBiome(x, top, z))
+                        + " underside block " + end.getBlockAt(x, under, z).getType().name().toLowerCase()
+                        + " at " + x + " " + to.getBlockY() + " " + z + " teleport " + moved);
+            });
+        });
+    }
+
     // ---- spawn / wake ----
 
     /** Ground spot about three blocks in front of a player, or the console test pad. */
@@ -255,7 +371,8 @@ final class WorldDebug {
     private static int inspect(CommandSourceStack source, WorldModule module) {
         guarded(source, module, sender -> {
             long now = Bukkit.getCurrentTick();
-            Location from = sender instanceof Player p ? p.getLocation() : null;
+            Location from = source.getExecutor() instanceof Player p ? p.getLocation()
+                    : sender instanceof Player p2 ? p2.getLocation() : null;
             Entity nearest = null;
             double best = Double.MAX_VALUE;
             List<Entity> all = new ArrayList<>();
@@ -274,6 +391,22 @@ final class WorldDebug {
                     best = d;
                     nearest = e;
                 }
+            }
+            if (from != null && from.getWorld().getEnvironment() == World.Environment.THE_END && module.frost() != null) {
+                FrostNoise field = module.frost().noise(from.getWorld().getSeed());
+                World w = from.getWorld();
+                int x = from.getBlockX();
+                int z = from.getBlockZ();
+                int bottom = w.getMinHeight();
+                while (bottom < w.getMaxHeight() && w.getBlockAt(x, bottom, z).getType().isAir()) {
+                    bottom++;
+                }
+                String column = bottom >= w.getMaxHeight() ? "void column"
+                        : "underside " + bottom + " (" + w.getBlockAt(x, bottom, z).getType().name().toLowerCase()
+                        + ") top " + w.getHighestBlockYAt(x, z, HeightMap.MOTION_BLOCKING);
+                DebugRoot.say(sender, "biome " + ForestBiome.name(from.getBlock().getBiome())
+                        + " frost intensity " + String.format(java.util.Locale.ROOT, "%.2f", field.intensity(x, z))
+                        + " " + column);
             }
             DebugRoot.say(sender, "live shardlings " + module.shardlings().live().size()
                     + ", sentries " + module.sentries().brains().size());

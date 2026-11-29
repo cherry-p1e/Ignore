@@ -60,6 +60,24 @@ class DatapackTest {
     }
 
     @Test
+    void frozenUndersideIsColdDarkAndEndNative() throws Exception {
+        String biome = text("/pack/data/violetarchive/worldgen/biome/frozen_underside.json");
+        assertTrue(biome.contains("\"features\": []"), "the populator grows everything");
+        assertTrue(biome.contains("\"carvers\": []"));
+        assertTrue(biome.contains("minecraft:enderman"), "same mobs as the End");
+        assertTrue(biome.contains("\"has_precipitation\": false"), "the End has no weather");
+        assertTrue(biome.contains("\"temperature\": -0.7"), "frozen");
+        assertTrue(biome.contains("#121A24"), "near-black blue fog");
+        assertTrue(biome.contains("minecraft:snowflake"));
+        assertTrue(biome.contains("minecraft:block.powder_snow.break"), "frost crumbling now and then");
+        assertTrue(biome.contains("minecraft:ambient.cave"));
+        assertTrue(biome.contains("\"minecraft:visual/sky_light_factor\": 0.0"), "unlit underside");
+        for (String odd : new String[] {"warped", "crimson", "soul", "sculk", "prismarine", "shroomlight", "glow"}) {
+            assertFalse(biome.contains(odd), odd);
+        }
+    }
+
+    @Test
     void openChestsStayVanillaThemed() throws Exception {
         String[] tables = {
                 "swords", "bows", "armor", "tools", "depths", "mending", "curses", "supplies", "vault", "tower"

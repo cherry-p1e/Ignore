@@ -33,13 +33,16 @@ import violetarchive.core.Transients;
 import violetarchive.debug.DebugRoot;
 import violetarchive.item.ArchiveItems;
 import violetarchive.world.forest.ForestBiome;
+import violetarchive.world.frost.FrostBiome;
+import violetarchive.world.frost.FrostPopulator;
 import violetarchive.world.sentry.SentryBrain;
 import violetarchive.world.shardling.Shardling;
 import violetarchive.world.shardling.ShardlingService;
 
 /**
  * Console-runnable self-test far out in the End (x = {@value #TEST_X}). It
- * builds a small pad, paints it amethyst forest, exercises shard drops,
+ * builds a small pad, paints it amethyst forest, checks a generated forest
+ * chunk and a frozen island underside, exercises shard drops,
  * Shardlings and a Sentry by direct calls (no player needed; the sentry brain
  * is stepped with a simulated clock), then restores the blocks and biomes and
  * checks that nothing is left behind. {@link #report} repeats the results and
@@ -151,6 +154,7 @@ final class WorldSelfTest {
             buildPad(end);
             forest(module, end);
             populator(end);
+            frost(module, end);
             shardlings(module, end);
             sentry(module, end);
             removeSpawned(module, end);
@@ -354,12 +358,82 @@ final class WorldSelfTest {
         int total = 0;
         for (int y = end.getMinHeight(); y < end.getMaxHeight(); y += 16) {
             total++;
-            if (ForestBiome.is(end.getBiome(x, y, z))) {
+            // The frozen underside may repaint the cells under an island's belly.
+            Biome biome = end.getBiome(x, y, z);
+            if (ForestBiome.is(biome) || FrostBiome.is(biome)) {
                 painted++;
             }
         }
-        check("populator paints forest chunk", painted == total,
+        check("populator paints forest chunk", painted == total
+                        && ForestBiome.is(end.getBiome(x, end.getMaxHeight() - 1, z)),
                 "chunk " + c[0] + " " + c[1] + " painted " + painted + "/" + total + " (an End city chunk is skipped)");
+    }
+
+    // ---- frozen underside ----
+
+    /**
+     * Generates (or loads) frozen chunks far out until one has an island, then
+     * checks the belly: frost biome under it, the top's own biome above, and
+     * a frost crust on the underside.
+     */
+    private void frost(WorldModule module, World end) {
+        check("frost biome registered", FrostBiome.biome() != null, "datapack biome missing");
+        FrostPopulator populator = module.frost();
+        if (populator == null || !populator.tuning().enabled()) {
+            check("frost populator", true, "");
+            lines.add("SKIP frozen underside disabled in config");
+            return;
+        }
+        List<int[]> chunks = WorldDebug.frostChunks(populator.noise(end.getSeed()), -70000, 70000);
+        int minY = end.getMinHeight();
+        for (int tried = 0; tried < Math.min(12, chunks.size()); tried++) {
+            int[] c = chunks.get(tried);
+            end.getChunkAt(c[0], c[1]);
+            int frozen = 0;
+            int crust = 0;
+            int columns = 0;
+            int topFrost = 0;
+            String detail = "";
+            for (int dx = 2; dx < 16; dx += 4) {
+                for (int dz = 2; dz < 16; dz += 4) {
+                    int x = (c[0] << 4) + dx;
+                    int z = (c[1] << 4) + dz;
+                    int bottom = minY;
+                    while (bottom < 160 && end.getBlockAt(x, bottom, z).getType().isAir()) {
+                        bottom++;
+                    }
+                    if (bottom >= 160) {
+                        continue;
+                    }
+                    int top = end.getHighestBlockYAt(x, z, org.bukkit.HeightMap.MOTION_BLOCKING);
+                    if (top - bottom < 16) {
+                        continue; // thin rims keep their own biome right under the top
+                    }
+                    columns++;
+                    if (FrostBiome.is(end.getBiome(x, Math.max(minY, bottom - 6), z))) {
+                        frozen++;
+                    }
+                    if (FrostBiome.is(end.getBiome(x, top, z))) {
+                        topFrost++;
+                    }
+                    Material under = end.getBlockAt(x, bottom, z).getType();
+                    if (under == Material.SNOW_BLOCK || under == Material.PACKED_ICE || under == Material.BLUE_ICE
+                            || under == Material.CALCITE) {
+                        crust++;
+                    }
+                    detail = "chunk " + c[0] + " " + c[1] + " column " + x + " " + z + " underside " + bottom
+                            + " top " + top;
+                }
+            }
+            if (columns < 4) {
+                continue;
+            }
+            check("frost biome under the belly", frozen == columns, frozen + "/" + columns + " " + detail);
+            check("island top keeps its biome", topFrost == 0, topFrost + "/" + columns + " " + detail);
+            check("frost crust on the underside", crust > 0, crust + "/" + columns + " " + detail);
+            return;
+        }
+        check("frost chunk with an island", false, "none of the nearest frozen chunks near -70000 70000 had a thick island");
     }
 
     // ---- shardlings ----

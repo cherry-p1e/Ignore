@@ -65,7 +65,7 @@ public final class GroundCover {
     }
 
     /** Smooth value noise in 0..1. */
-    static double noise(long seed, double x, double z) {
+    public static double noise(long seed, double x, double z) {
         int x0 = (int) Math.floor(x);
         int z0 = (int) Math.floor(z);
         double fx = smooth(x - x0);
@@ -83,7 +83,7 @@ public final class GroundCover {
         return a + (b - a) * t;
     }
 
-    private static double hash(long seed, int x, int z) {
+    public static double hash(long seed, int x, int z) {
         long h = seed ^ (x * 0x9E3779B97F4A7C15L) ^ (z * 0xC2B2AE3D27D4EB4FL);
         h = (h ^ (h >>> 31)) * 0xBF58476D1CE4E5B9L;
         h = (h ^ (h >>> 29)) * 0x94D049BB133111EBL;
