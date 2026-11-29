@@ -10,7 +10,9 @@ import org.bukkit.Material;
 import org.bukkit.block.Biome;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.Axis;
 import org.bukkit.block.data.Directional;
+import org.bukkit.block.data.Orientable;
 import org.bukkit.generator.BlockPopulator;
 import org.bukkit.generator.LimitedRegion;
 import org.bukkit.generator.WorldInfo;
@@ -61,6 +63,9 @@ public final class AmethystForestPopulator extends BlockPopulator {
                     if (data instanceof Directional directional && directional.getFaces().contains(facing)) {
                         directional.setFacing(facing);
                     }
+                    if (data instanceof Orientable orientable) {
+                        orientable.setAxis(face.dx != 0 ? Axis.X : face.dz != 0 ? Axis.Z : Axis.Y);
+                    }
                 });
             }
         }
@@ -77,31 +82,18 @@ public final class AmethystForestPopulator extends BlockPopulator {
     private static ForestGrower.Part groundPart(GroundCover.Cover cover) {
         return switch (cover) {
             case END_STONE -> null;
-            case CALCITE -> ForestGrower.Part.CALCITE;
             case AMETHYST -> ForestGrower.Part.AMETHYST;
-            case TUFF -> ForestGrower.Part.TUFF;
-            case BASALT -> ForestGrower.Part.SMOOTH_BASALT;
-            case OBSIDIAN -> ForestGrower.Part.OBSIDIAN;
         };
     }
 
     private static Material material(ForestGrower.Part part) {
         return switch (part) {
             case CALCITE -> Material.CALCITE;
-            case TUFF -> Material.TUFF;
-            case SMOOTH_BASALT -> Material.SMOOTH_BASALT;
             case DEEPSLATE -> Material.DEEPSLATE;
             case BLACKSTONE -> Material.BLACKSTONE;
-            case OBSIDIAN -> Material.OBSIDIAN;
-            case CYAN_GLASS -> Material.CYAN_STAINED_GLASS;
-            case LIGHT_BLUE_GLASS -> Material.LIGHT_BLUE_STAINED_GLASS;
-            case TINTED_GLASS -> Material.TINTED_GLASS;
-            case VERDANT_LIGHT -> Material.VERDANT_FROGLIGHT;
             case PEARL_LIGHT -> Material.PEARLESCENT_FROGLIGHT;
             case AMETHYST -> Material.AMETHYST_BLOCK;
             case BUDDING -> Material.BUDDING_AMETHYST;
-            case PURPLE_GLASS -> Material.PURPLE_STAINED_GLASS;
-            case CRYING_OBSIDIAN -> Material.CRYING_OBSIDIAN;
             case SMALL_BUD -> Material.SMALL_AMETHYST_BUD;
             case MEDIUM_BUD -> Material.MEDIUM_AMETHYST_BUD;
             case LARGE_BUD -> Material.LARGE_AMETHYST_BUD;
@@ -127,6 +119,8 @@ public final class AmethystForestPopulator extends BlockPopulator {
         } else if (warned.compareAndSet(false, true)) {
             plugin.getLogger().warning("violetarchive:amethyst_forest is not registered; skipping biome paint");
         }
+        ForestGrower grower = new ForestGrower(new RegionCanvas(region), worldInfo.getSeed());
+        grower.clearChorus(chunkX, chunkZ, minY, maxY);
         List<int[]> surface = new ArrayList<>();
         for (int x = baseX; x < baseX + 16; x++) {
             for (int z = baseZ; z < baseZ + 16; z++) {
@@ -146,7 +140,7 @@ public final class AmethystForestPopulator extends BlockPopulator {
         if (surface.size() < 16) {
             return;
         }
-        new ForestGrower(new RegionCanvas(region), random, worldInfo.getSeed()).grow(surface);
+        grower.grow(chunkX, chunkZ, surface);
     }
 
     /** The grower's view of the region: every read and write is bounds-checked by the grower. */
@@ -170,6 +164,19 @@ public final class AmethystForestPopulator extends BlockPopulator {
         @Override
         public boolean isSolid(int x, int y, int z) {
             return region.getType(x, y, z).isSolid();
+        }
+
+        @Override
+        public boolean isChorus(int x, int y, int z) {
+            Material type = region.getType(x, y, z);
+            return type == Material.CHORUS_PLANT || type == Material.CHORUS_FLOWER;
+        }
+
+        @Override
+        public void clear(int x, int y, int z) {
+            if (region.isInRegion(x, y, z)) {
+                region.setType(x, y, z, Material.AIR);
+            }
         }
 
         @Override
@@ -205,7 +212,8 @@ public final class AmethystForestPopulator extends BlockPopulator {
      * of a chunk still being generated is not reliable (it reports the
      * minimum height), so the column is scanned in strides of four. A tree
      * that a neighbouring chunk grew over this column is looked through, so
-     * the ground under its crown is still covered.
+     * the ground under its crown is still covered. An amethyst shed block
+     * a neighbouring tree laid on end stone counts as the ground itself.
      */
     private static int topEndStone(LimitedRegion region, int minY, int maxY, int x, int z) {
         int y = ColumnScan.top(minY, maxY, SCAN_STRIDE, at -> {
@@ -222,6 +230,11 @@ public final class AmethystForestPopulator extends BlockPopulator {
         for (; y >= floor && region.isInRegion(x, y, z); y--) {
             Material type = region.getType(x, y, z);
             if (type == Material.END_STONE) {
+                return y;
+            }
+            if (type == Material.AMETHYST_BLOCK && region.isInRegion(x, y - 1, z)
+                    && region.getType(x, y - 1, z) == Material.END_STONE
+                    && region.isInRegion(x, y + 1, z) && region.getType(x, y + 1, z).isAir()) {
                 return y;
             }
             if (!type.isAir() && !GROWN.contains(type)) {

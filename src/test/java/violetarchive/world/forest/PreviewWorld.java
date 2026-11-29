@@ -17,6 +17,8 @@ final class PreviewWorld {
     static final int END_STONE = 1;
     /** Codes above this are {@code ForestGrower.Part} ordinals plus {@code PART}. */
     static final int PART = 2;
+    /** A vanilla chorus plant block. */
+    static final int CHORUS = 100;
 
     final int chunks;
     final int pad;
@@ -29,6 +31,8 @@ final class PreviewWorld {
     boolean looseCrystal;
     /** Set when a canvas write replaced something other than air. */
     boolean overwrote;
+    /** Chunks that are not forest (their chorus stays); all others are forest. */
+    final java.util.Set<Long> notForest = new java.util.HashSet<>();
     /** Trees grown so far, by species. */
     final java.util.Map<ForestGrower.Species, Integer> grown = new java.util.EnumMap<>(ForestGrower.Species.class);
 
@@ -64,7 +68,34 @@ final class PreviewWorld {
     }
 
     static boolean solid(int code) {
-        return code == END_STONE || (code >= PART && ForestGrower.Part.values()[code - PART].solid);
+        return code == END_STONE || code == CHORUS
+                || (code >= PART && code < CHORUS && ForestGrower.Part.values()[code - PART].solid);
+    }
+
+    boolean forestChunk(int chunkX, int chunkZ) {
+        return !notForest.contains(((long) chunkX << 32) | (chunkZ & 0xFFFFFFFFL));
+    }
+
+    /**
+     * A small chorus plant rooted on the ground at (x, z): a stalk, one
+     * branch sideways along +x and up, a flower-like tip. Returns false if
+     * there is no ground.
+     */
+    boolean chorus(int x, int z, int stalk) {
+        int y = topEndStone(x, z);
+        if (y < 0) {
+            return false;
+        }
+        for (int i = 1; i <= stalk; i++) {
+            put(x, y + i, z, CHORUS, 0);
+        }
+        for (int i = 1; i <= 3; i++) {
+            put(x + i, y + stalk, z, CHORUS, 0);
+        }
+        for (int i = 1; i <= 2; i++) {
+            put(x + 3, y + stalk + i, z, CHORUS, 0);
+        }
+        return true;
     }
 
     /** An end-stone island around y=60 with gentle hills and a ragged void edge. */
@@ -107,6 +138,12 @@ final class PreviewWorld {
     ForestGrower populateChunk(long seed, int chunkX, int chunkZ, int buffer) {
         int baseX = chunkX << 4;
         int baseZ = chunkZ << 4;
+        if (!forestChunk(chunkX, chunkZ)) {
+            return null;
+        }
+        ForestGrower grower = new ForestGrower(canvas(baseX - buffer, baseZ - buffer, baseX + 16 + buffer,
+                baseZ + 16 + buffer), seed);
+        grower.clearChorus(chunkX, chunkZ, 0, HEIGHT);
         List<int[]> surface = new ArrayList<>();
         for (int x = baseX; x < baseX + 16; x++) {
             for (int z = baseZ; z < baseZ + 16; z++) {
@@ -114,33 +151,30 @@ final class PreviewWorld {
                 if (y < 0) {
                     continue;
                 }
-                switch (GroundCover.at(seed, x, z)) {
-                    case CALCITE -> put(x, y, z, PART + ForestGrower.Part.CALCITE.ordinal(), 0);
-                    case AMETHYST -> put(x, y, z, PART + ForestGrower.Part.AMETHYST.ordinal(), 0);
-                    case TUFF -> put(x, y, z, PART + ForestGrower.Part.TUFF.ordinal(), 0);
-                    case BASALT -> put(x, y, z, PART + ForestGrower.Part.SMOOTH_BASALT.ordinal(), 0);
-                    case OBSIDIAN -> put(x, y, z, PART + ForestGrower.Part.OBSIDIAN.ordinal(), 0);
-                    case END_STONE -> { }
+                if (GroundCover.at(seed, x, z) == GroundCover.Cover.AMETHYST) {
+                    put(x, y, z, PART + ForestGrower.Part.AMETHYST.ordinal(), 0);
                 }
                 if (get(x, y + 1, z) == AIR) {
                     surface.add(new int[] {x, y, z});
                 }
             }
         }
-        Random random = new Random(seed ^ (chunkX * 341873128712L) ^ (chunkZ * 132897987541L));
-        ForestGrower grower = new ForestGrower(canvas(baseX - buffer, baseZ - buffer, baseX + 16 + buffer,
-                baseZ + 16 + buffer), random, seed);
         if (surface.size() >= 16) {
-            grower.grow(surface);
+            grower.grow(chunkX, chunkZ, surface);
             grower.grown().forEach((kind, count) -> grown.merge(kind, count, Integer::sum));
         }
         return grower;
     }
 
+    /** Mirrors the populator: the top end stone, or an amethyst shed block lying on it with air above. */
     private int topEndStone(int x, int z) {
+        int amethyst = PART + ForestGrower.Part.AMETHYST.ordinal();
         for (int y = HEIGHT - 1; y >= 0; y--) {
             int code = get(x, y, z);
             if (code == END_STONE) {
+                return y;
+            }
+            if (code == amethyst && get(x, y - 1, z) == END_STONE && get(x, y + 1, z) == AIR) {
                 return y;
             }
         }
@@ -163,6 +197,28 @@ final class PreviewWorld {
             @Override
             public boolean isSolid(int x, int y, int z) {
                 return solid(get(x, y, z));
+            }
+
+            @Override
+            public boolean isChorus(int x, int y, int z) {
+                return get(x, y, z) == CHORUS;
+            }
+
+            @Override
+            public boolean isForestChunk(long seed, int chunkX, int chunkZ) {
+                return forestChunk(chunkX, chunkZ);
+            }
+
+            @Override
+            public void clear(int x, int y, int z) {
+                if (!inBounds(x, y, z)) {
+                    outOfRegionWrite = true;
+                    return;
+                }
+                if (get(x, y, z) != CHORUS) {
+                    overwrote = true;
+                }
+                put(x, y, z, AIR, 0);
             }
 
             @Override

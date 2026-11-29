@@ -12,7 +12,7 @@ import java.util.Random;
 import javax.imageio.ImageIO;
 
 /**
- * Offline look at the forest without a server: grows a 5x5-chunk island in a
+ * Offline look at the forest without a server: grows an 8x8-chunk island in a
  * {@link PreviewWorld} and renders isometric PNGs with rough block colours.
  * Not a test; run it by hand:
  * <pre>
@@ -20,8 +20,8 @@ import javax.imageio.ImageIO;
  * java -cp target/classes:target/test-classes violetarchive.world.forest.ForestPreview OUT_DIR [seed]
  * </pre>
  * Writes {@code forest_preview_a.png}, {@code _b} (two opposite corners) and
- * {@code _close} (the middle 2x2 chunks, larger), {@code _species} (four trees
- * of each species on flat ground) and {@code _big} (the spire and broad rows,
+ * {@code _close} (the middle 4x4 chunks, larger), {@code _species} (four trees
+ * of each kind on flat ground) and {@code _big} (the broad and spire rows, heroes included,
  * larger) into OUT_DIR.
  */
 public final class ForestPreview {
@@ -33,26 +33,32 @@ public final class ForestPreview {
     public static void main(String[] args) throws IOException {
         File out = new File(args.length > 0 ? args[0] : ".");
         long seed = args.length > 1 ? Long.parseLong(args[1]) : 20261128L;
-        PreviewWorld world = new PreviewWorld(5, 16);
+        PreviewWorld world = new PreviewWorld(8, 16);
         world.island(seed);
         world.populate(seed, 16, new Random(seed));
         out.mkdirs();
         int all = world.chunks * 16;
-        ImageIO.write(render(world, 0, 0, 0, all, all, 9, 40), "png", new File(out, "forest_preview_a.png"));
-        ImageIO.write(render(world, 2, 0, 0, all, all, 9, 40), "png", new File(out, "forest_preview_b.png"));
-        ImageIO.write(render(world, 1, 24, 24, 56, 56, 16, 54), "png", new File(out, "forest_preview_close.png"));
+        ImageIO.write(render(world, 0, 0, 0, all, all, 7, 40), "png", new File(out, "forest_preview_a.png"));
+        ImageIO.write(render(world, 2, 0, 0, all, all, 7, 40), "png", new File(out, "forest_preview_b.png"));
+        ImageIO.write(render(world, 1, 32, 32, 96, 96, 12, 50), "png", new File(out, "forest_preview_close.png"));
         ImageIO.write(specimens(seed, 0), "png", new File(out, "forest_preview_species.png"));
-        ImageIO.write(specimens(seed, 2), "png", new File(out, "forest_preview_big.png"));
+        ImageIO.write(specimens(seed, 4), "png", new File(out, "forest_preview_big.png"));
         System.out.println("grown=" + world.grown + " outOfRegionWrite=" + world.outOfRegionWrite
-                + " looseCrystal=" + world.looseCrystal);
+                + " looseCrystal=" + world.looseCrystal + " overwrote=" + world.overwrote);
     }
 
-    /** One row per species (spire, broad, young, sapling, dead, fallen), four trees each, on flat ground. */
+    /** Specimen rows: broad, broad hero, spire, spire hero, young, dead, fallen. */
+    static final ForestGrower.Species[] ROWS = {
+        ForestGrower.Species.BROAD, ForestGrower.Species.BROAD, ForestGrower.Species.SPIRE,
+        ForestGrower.Species.SPIRE, ForestGrower.Species.YOUNG, ForestGrower.Species.DEAD,
+        ForestGrower.Species.FALLEN};
+    static final boolean[] HERO = {false, true, false, true, false, false, false};
+
+    /** One row per kind (see {@link #ROWS}), four trees each, on flat ground; {@code rows} > 0 keeps only the first rows. */
     static BufferedImage specimens(long seed, int rows) {
-        ForestGrower.Species[] kinds = ForestGrower.Species.values();
         int cols = 4;
         int cell = 32;
-        PreviewWorld world = new PreviewWorld(Math.max(kinds.length, cols) * 2, 0);
+        PreviewWorld world = new PreviewWorld(ROWS.length * 2, 0);
         int extent = world.chunks * 16;
         for (int x = 0; x < extent; x++) {
             for (int z = 0; z < extent; z++) {
@@ -61,16 +67,16 @@ public final class ForestPreview {
                 }
             }
         }
-        ForestGrower grower = new ForestGrower(world.canvas(0, 0, extent, extent), new Random(seed), seed);
-        for (int row = 0; row < kinds.length; row++) {
+        ForestGrower grower = new ForestGrower(world.canvas(0, 0, extent, extent), seed);
+        for (int row = 0; row < ROWS.length; row++) {
             for (int col = 0; col < cols; col++) {
-                grower.plantOne(kinds[row], new int[] {col * cell + 16, 60, row * cell + 16});
+                grower.plantOne(ROWS[row], HERO[row], seed * 31 + row * 7 + col, new int[] {col * cell + 16, 60, row * cell + 16});
             }
         }
         if (rows > 0) {
             return render(world, 0, 0, 0, cols * cell, rows * cell, 14, 56);
         }
-        return render(world, 0, 0, 0, cols * cell, kinds.length * cell, 8, 56);
+        return render(world, 0, 0, 0, cols * cell, ROWS.length * cell, 8, 56);
     }
 
     /**
@@ -161,10 +167,6 @@ public final class ForestPreview {
                 case END_ROD -> 0.25;
                 default -> 1.0;
             };
-            if (part == ForestGrower.Part.PURPLE_GLASS || part == ForestGrower.Part.CYAN_GLASS
-                    || part == ForestGrower.Part.LIGHT_BLUE_GLASS || part == ForestGrower.Part.TINTED_GLASS) {
-                alpha = 0.6f;
-            }
         }
         int t = (int) Math.max(1, Math.round(tile * scale));
         int h = part(code) == ForestGrower.Part.END_ROD ? tile : t;
@@ -200,25 +202,18 @@ public final class ForestPreview {
         Color c;
         if (code == PreviewWorld.END_STONE) {
             c = new Color(221, 223, 163);
+        } else if (code == PreviewWorld.CHORUS) {
+            c = new Color(95, 57, 93);
         } else {
             c = switch (part(code)) {
                 case CALCITE -> new Color(224, 225, 221);
-                case TUFF -> new Color(108, 110, 103);
-                case SMOOTH_BASALT -> new Color(74, 73, 80);
                 case AMETHYST -> new Color(134, 98, 191);
-                case BUDDING -> new Color(150, 105, 205);
-                case PURPLE_GLASS -> new Color(127, 63, 178);
-                case CRYING_OBSIDIAN -> new Color(40, 12, 70);
+                case BUDDING -> new Color(132, 96, 186);
                 case SMALL_BUD, MEDIUM_BUD -> new Color(190, 150, 235);
                 case LARGE_BUD, CLUSTER -> new Color(215, 175, 250);
                 case END_ROD -> new Color(245, 240, 230);
                 case DEEPSLATE -> new Color(80, 80, 84);
                 case BLACKSTONE -> new Color(42, 36, 41);
-                case OBSIDIAN -> new Color(20, 18, 30);
-                case CYAN_GLASS -> new Color(76, 127, 153);
-                case LIGHT_BLUE_GLASS -> new Color(102, 153, 216);
-                case TINTED_GLASS -> new Color(44, 38, 52);
-                case VERDANT_LIGHT -> new Color(229, 244, 228);
                 case PEARL_LIGHT -> new Color(245, 240, 239);
             };
         }
