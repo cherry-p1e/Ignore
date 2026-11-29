@@ -29,7 +29,7 @@ violetarchive
   structure/ StructureModule arming, seals, keys, loot, generate_pack.py data
   boss/    WatcherModule    the Purpur Watcher boss
   bound/   BoundModule      the Bound: Archive Custodian, Archive Scribe, Pages
-  world/   WorldModule      amethyst forest, Resonant Shards, Shardlings, Archive Sentry
+  world/   WorldModule      amethyst forest, frozen underside, Resonant Shards, Shardlings, Archive Sentry
 ```
 
 Cross-module contracts (do not change without updating every user):
@@ -58,6 +58,9 @@ chime + end rod = success · extinguish + smoke = refused.
 1. Explore outer islands → find a **library** (Purpur Watcher in the yard, vault
    chest sealed) or a **tower** (Archive Sentry on the roof, chest sealed) or an
    **amethyst forest**.
+   Under some islands lies the **frozen underside** (an inverted biome: frost
+   crust, hanging ice spikes, lantern fungi; see `docs/parts/world.md`). It is
+   scenery and a place to explore by bridge or elytra, with no mechanic of its own.
 2. Lectern books in the library hint at the Watcher, the seal and the shards.
 3. Forest: breaking amethyst clusters yields **Resonant Shards**; disturbing a
    geode can wake **Shardlings** (swarm).

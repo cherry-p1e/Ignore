@@ -1,6 +1,6 @@
 # Violet Archive
 
-Violet Archive 2.0.0 is a server-side plugin for Purpur/Paper 26.3. Players join with the vanilla client: no resource pack, no client mod, no player commands and no plugin chat. Everything is taught in the world through blocks, items, lectern books, sounds and particles. The plugin adds content to the outer End, beyond the central island. There is an amethyst forest biome where players find Resonant Shards and Shardling swarms. Ruined libraries are guarded by the Purpur Watcher boss and the Bound: Archive Custodians, Archive Scribes and their Pages. Towers have an Archive Sentry on the roof. Sealed chests open only with an Archive Key that sings near its seal. The plugin also adds the Watcher's Blade, a sword that blocks and parries, and three enchantments: Ration, Anima and Vindicta. The central island, the dragon, End cities and End ships stay vanilla.
+Violet Archive 2.0.0 is a server-side plugin for Purpur/Paper 26.3. Players join with the vanilla client: no resource pack, no client mod, no player commands and no plugin chat. Everything is taught in the world through blocks, items, lectern books, sounds and particles. The plugin adds content to the outer End, beyond the central island. There is an amethyst forest biome where players find Resonant Shards and Shardling swarms, and under some islands a frozen underside: frost crust, hanging ice spikes and lantern fungi in the dark. Ruined libraries are guarded by the Purpur Watcher boss and the Bound: Archive Custodians, Archive Scribes and their Pages. Towers have an Archive Sentry on the roof. Sealed chests open only with an Archive Key that sings near its seal. The plugin also adds the Watcher's Blade, a sword that blocks and parries, and three enchantments: Ration, Anima and Vindicta. The central island, the dragon, End cities and End ships stay vanilla.
 
 The same content in Russian: [README.ru.md](README.ru.md).
 
@@ -45,13 +45,13 @@ Datapack: the jar contains its own datapack (`/pack`), and the bootstrapper (`vi
 
 - the structures `violetarchive:library` and `violetarchive:tower`;
 - the structure set `violetarchive:archive`;
-- the biome `violetarchive:amethyst_forest`;
+- the biomes `violetarchive:amethyst_forest` and `violetarchive:frozen_underside`;
 - the loot tables `violetarchive:archive/*`;
 - the structure templates `library.nbt` and `tower.nbt`.
 
 The enchantments Vindicta, Ration and Anima are registered in Java during bootstrap. If bootstrap fails, the server stops instead of starting without the enchantments. Starting without them would strip them from items players already own.
 
-New chunks only: libraries, towers and the amethyst forest appear only in chunks generated after the plugin is installed. Chunks that are already saved are never rewritten. On an existing world, players have to explore unexplored outer islands.
+New chunks only: libraries, towers, the amethyst forest and the frozen underside appear only in chunks generated after the plugin is installed. Chunks that are already saved are never rewritten. On an existing world, players have to explore unexplored outer islands.
 
 Upgrading from 1.x:
 
@@ -66,6 +66,7 @@ Light spoilers. The game itself teaches all of this. The [Enemies](#enemies) sec
 | Step | What happens | How the game teaches it |
 |---|---|---|
 | 1. Explore the outer End | Look for violet groves (amethyst forest), ruined libraries and towers. | Forest: violet and white crystal spires, dark-trunked trees with amethyst and cyan-crystal crowns, glowing froglights and end rods, end-rod, violet and cyan particles. Library: a lectern at the gate. |
+| 1b. Under the islands | Some outer islands are frozen underneath. Bridge out under the rim or fly under with elytra: the belly is crusted with snow and packed ice with blue-ice veins, ice spikes hang into the void (one big spike per cluster, some 15-30 blocks long), and lantern-like fungi hang where the stone is warm. The top of the island stays as it is. Packed and blue ice need Silk Touch. | From the rim you glimpse frost on the lower flank and icicle tips below. Underneath: dark blue fog, falling snowflakes, now and then snow crumbling; end rods glow at the tips of big spikes. |
 | 2. Forest and shards | Breaking an **amethyst cluster** in the forest always drops a **Resonant Shard**. A **large amethyst bud** drops one 35 % of the time. Fortune adds shards, Silk Touch drops none. Breaking crystals can wake a grove: first the crystals around you hum, then 2-4 **Shardlings** climb out. | An amethyst chime and end-rod sparkle when a shard drops. The hum and purple dust come 1 s before the ambush. |
 | 3. Recipes | Picking up a shard unlocks two shapeless recipes: **Ration** book (book + 2 shards + golden carrot) and **Anima** book (book + 2 shards + ender pearl). Apply them to a shulker box on an anvil. | The vanilla recipe-book toast. The lectern book "The Ledger" names the ingredients. |
 | 4. Library: the courtyard | The **Purpur Watcher** sits on a dais in a 23x23 courtyard. It throws the courtyard's own stones, including your cover pillars, slams the ground when you stay close, and adds a ground wave at half health. | The lectern "The Watcher" by the gate, the telegraph colours (below), a boss bar within 32 blocks. |
@@ -444,6 +445,19 @@ Amethyst forest: this is a populator, not a structure. Past 1024 blocks from the
 
 The biome has dark, nearly neutral fog (distant trees keep their colours and fade into the black sky), end-rod, violet and cyan particles, and endermen spawn there.
 
+#### Frozen underside (biome)
+
+The frozen underside is a populator too, run after the forest, so an island can have a forest on top and frost underneath. A slow noise field (about 240 blocks per cell, `world.frost.coverage` 22 % of the outer End past 1024 blocks) decides where island bellies freeze; at its edge frost thins out over a few dozen blocks instead of stopping at a line. While a chunk generates, the populator:
+
+- skips chunks outside the field and chunks with an End city nearby;
+- scans the island undersides in the chunk plus 12 blocks around it: the lowest block of each column (the belly), the top of that mass, the distance to the rim and the local surface level;
+- crusts every downward face with snow (most), packed-ice patches and thin blue-ice veins, and rimes the side faces that look into the air under the island (the steps of the belly and the outer flank). Frost is complete 15 blocks under the island's surface and fades to nothing 3 blocks under it (snow, then calcite specks), so the lit top and the upper rim keep their own look; the top 3 blocks of a column are never touched;
+- hangs ice spikes in clusters: one hero spike per cluster (16-30 blocks where the belly is high, slimmer and shorter where it is low, radius 3-4.4), leaning and tapering, packed ice with twisting blue-ice streaks, a snow collar at the root, light-blue and white glass at the tip, most with an end rod glowing under the tip and some with a pearlescent froglight frozen behind a glass band; medium spikes (7-14) gather around heroes, small drips and calcite-and-glass crystal drips (2-6) fill in, and a fringe of short icicles hangs along the rim in runs and gaps;
+- grows lantern fungi in thawed colonies (warm stone: the crust stays off around them, so they hang from bare end stone): a mushroom-stem stalk down from the belly and a domed cap of brown or pale (mushroom-stem) blocks with pores facing down; big old ones (stalk 5-8, cap up to 9 wide, a frayed skirt, often a froglight glowing in the gills) at the heart of a colony, small young ones at its edge;
+- paints `violetarchive:frozen_underside` only in the biome cells under the bellies (from below the longest spike up to 4 blocks above the underside, never closer than 10 blocks to an island's top).
+
+The biome is cold and dark: near-black blue fog from 18 to 96 blocks, no sky light, cool ambient light and a cold-white tint on block light, snowflakes and pale-blue motes, the cave mood sound and now and then powder snow crumbling, temperature -0.7, no precipitation (the End has no weather). Endermen spawn as in the End. Only packed ice, blue ice and snow blocks are used, none of which melt next to light.
+
 ## Items and enchantments
 
 | Item | What it is | How to get it |
@@ -584,6 +598,12 @@ A dropped Ration, Anima or Vindicta book floats upward for 60 t, unless there is
 | `forest.large-bud-shard-chance` | 0.35 | 0-1 | large bud → shard |
 | `forest.fortune-extra-chance` | 0.33 | 0-1 | per Fortune level: +1 shard |
 | `forest.max-fortune` | 3 | 0-10 | |
+| `frost.enabled` | true | | frozen underside on/off (new chunks only) |
+| `frost.coverage` | 0.22 | 0-1 | share of the outer End whose island bellies freeze |
+| `frost.spike-length` | 1.0 | 0.4-1.5 | spike lengths (hero 16-30 at 1.0) |
+| `frost.spike-density` | 1.0 | 0-3 | how many spikes grow |
+| `frost.fungi` | true | | hanging fungi and their thawed colonies |
+| `frost.fungus-density` | 1.0 | 0-2 | fungi per colony |
 | `shardling.wake-chance` | 0.2 | 0-1 | per broken cluster/budding amethyst |
 | `shardling.wake-cooldown-ticks` | 600 | 0-72000 | per player |
 | `shardling.wake-radius` | 6 | 1-12 | |
@@ -666,7 +686,7 @@ Note: the `config.yml` comment above `bound:` says wind-ups are "clamped" to the
 | `structure` | `locate library` / `tower`, `tp library` / `tower` (player) · `give key` (places a sealed test chest + key) · `loot <table> [count 1-16]` (`swords`, `bows`, `armor`, `tools`, `depths`, `mending`, `curses`, `supplies`, `vault`, `tower`, `end_city`) · `inspect` · `repair` (re-arm unarmed archives in loaded chunks) · `selftest` · `selftest gen` (generates a fresh library and tower far away and checks arming, Bound template mobs and foundation) · `selftest-report` |
 | `watcher` | `spawn` (test pad + Watcher with 80 HP; from the console at End 6200 70 6200) · `trigger hurl` / `slam` / `wave` / `stagger` / `phase` · `inspect` · `reset` (leash reset now) · `selftest` · `selftest-report` |
 | `bound` | `spawn custodian` / `scribe` / `group` · `inspect` · `trigger bash` / `sweep` / `cleave` / `bolt` / `binding` / `summon` · `selftest` · `selftest-report` |
-| `world` | `locate forest` · `tp forest` · `spawn shardling [n 1-12]` · `spawn sentry` · `wake` (wake the grove at the looked-at block) · `inspect` · `selftest` · `selftest-report` |
+| `world` | `locate forest` / `frost` (frost also prints what grew since start and the nearest recent hero spike and big fungus) · `tp forest` · `tp frost` (a flying player lands under the belly looking up, others on the island top) · `spawn shardling [n 1-12]` · `spawn sentry` · `wake` (wake the grove at the looked-at block) · `inspect` (also the biome, frost intensity, underside and top at your column) · `selftest` · `selftest-report` |
 
 Headless checks: every `selftest` can run from the server console with no player online. Each one builds its own area in the End, drives the logic tick by tick (with a simulated clock where needed), prints one PASS/FAIL line per check and cleans up after itself.
 
@@ -704,7 +724,7 @@ Use a test world: the self-tests place and remove blocks at those coordinates.
 | `structure` | `structure` | arming at generation, seals, keys and key song, extra loot, repair of old archives, lectern-book roll |
 | `boss` | `watcher` | Purpur Watcher: `Encounter` brain, `AttackPicker`, lifted blocks + journal, orbit, ring wave |
 | `bound` | `bound` | Custodian, Scribe, Page brains, `Dresser` (spawn contract), Ink Bolt, Aegis, loot |
-| `world` | `world` | `forest/` populator + shard drops, `shardling/`, `sentry/` |
+| `world` | `world` | `forest/` populator + shard drops, `frost/` frozen underside populator, `shardling/`, `sentry/` |
 
 Cross-module contracts:
 
@@ -733,7 +753,7 @@ Rules every module follows:
 
 Testing:
 
-- Unit tests (`src/test`, JUnit 5, run by `mvn package`) cover the pure decision and geometry classes: `AttackPicker`, `CustodianPicker`, the Scribe/Bound decisions, steering and hit shapes, `TokenCoordinator`, `ParryWindow`, `RationChoice`, `AnimaStep`/`AnimaRoll`, `KeySong`, `BookRoll`, arming logic, `TeleportClamp`, forest noise/cells/column scan/shard roll/ground cover/tree growth (`ForestGrower` on an in-memory island), `StraightFlight`, `RingBand`. `DatapackTest` and `StructureNbtTest` check the datapack JSON, the NBT templates and the DataVersion.
+- Unit tests (`src/test`, JUnit 5, run by `mvn package`) cover the pure decision and geometry classes: `AttackPicker`, `CustodianPicker`, the Scribe/Bound decisions, steering and hit shapes, `TokenCoordinator`, `ParryWindow`, `RationChoice`, `AnimaStep`/`AnimaRoll`, `KeySong`, `BookRoll`, arming logic, `TeleportClamp`, forest noise/cells/column scan/shard roll/ground cover/tree growth (`ForestGrower` on an in-memory island), frost noise coverage and fade, underside scan, frost growth (`FrostGrower` on an in-memory island with a belly: region bounds, top untouched, nothing floating, palette roles, options, biome band), `StraightFlight`, `RingBand`. `DatapackTest` and `StructureNbtTest` check the datapack JSON, the NBT templates and the DataVersion.
 - In-game self-tests (above) cover everything that needs a server.
 - Nothing has been verified by a real player with a real client yet. See the next section.
 
@@ -759,12 +779,12 @@ Design notes are in `docs/DESIGN.md` and `docs/parts/*.md`.
 | API version | `pom.xml` `purpur-api` version (`26.3.build.2655-stable`); `paper-plugin.yml` `api-version` ('26.3'); Java release in `pom.xml` |
 | Datapack format | `src/main/resources/pack/pack.mcmeta` (`pack_format` 121.0, `min_format` / `max_format` 121); `DatapackTest` asserts it |
 | Structure NBT | `DATA_VERSION` (5023) in `tools/generate_pack.py`. Run `python3 tools/generate_pack.py`, which also rewrites the loot tables and the maps in `docs/parts/buildings.md` (copy them into both READMEs). `StructureNbtTest` asserts the version. Check block-state and block-entity names in the generator. |
-| Worldgen JSON | `worldgen/structure/*.json` (`dimension_padding`, `terrain_adaptation`, `start_height`), `structure_set/archive.json`, `biome/amethyst_forest.json` (uses the environment `attributes` format) |
+| Worldgen JSON | `worldgen/structure/*.json` (`dimension_padding`, `terrain_adaptation`, `start_height`), `structure_set/archive.json`, `biome/amethyst_forest.json` and `biome/frozen_underside.json` (use the environment `attributes` format) |
 | Loot table syntax | loot JSON written by `write_loot()` in `generate_pack.py`: directory `loot_table/`, function and condition names, enchantment/component syntax |
 | Goal names | `VanillaGoal.SHULKER_ATTACK` / `SHULKER_PEEK` (`boss/WatcherModule.java`, `world/sentry/SentryService.java`); the self-tests use `ZOMBIE_*`, `EVOKER_*_SPELL`, `VEX_CHARGE_ATTACK`; Bound use `MobGoals.removeAllGoals` |
 | Data components | `BLOCKS_ATTACKS` (`item/ArchiveItems.java`), `CONSUMABLE` / `FOOD` / `USE_REMAINDER` / `POTION_CONTENTS` (`enchant/Ration*`), `ITEM_MODEL`, `ITEM_NAME`, `RARITY`, `ENCHANTMENT_GLINT_OVERRIDE` |
 | Deprecated API | `Entity.isOnGround()` (`combat/CombatDamage.java` jump crit, `boss/Encounter.java` wave jump) |
-| Registries | biome lookup via `RegistryAccess` + `RegistryKey.BIOME` (`world/forest/ForestBiome.java`); enchantment registration and the hard-coded chestplate/shulker-box item lists in `bootstrap/VioletArchiveBootstrap.java`; `Registry.ENCHANTMENT`, `Registry.DAMAGE_TYPE` + `#bypasses_shield` |
+| Registries | biome lookup via `RegistryAccess` + `RegistryKey.BIOME` (`world/forest/ForestBiome.java`, `world/frost/FrostBiome.java`); enchantment registration and the hard-coded chestplate/shulker-box item lists in `bootstrap/VioletArchiveBootstrap.java`; `Registry.ENCHANTMENT`, `Registry.DAMAGE_TYPE` + `#bypasses_shield` |
 | Block and item lists | `watcher.liftable`; End city block scan (`world/forest/ColumnScan`); harmful-food rules in Ration; `Tag.ITEMS_AXES` / `ITEMS_SWORDS` in `Poise` |
 
 After an upgrade, run `mvn -q clean package` and every in-game `selftest`.

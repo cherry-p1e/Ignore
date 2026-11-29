@@ -33,6 +33,8 @@ class UndersideTest {
         assertTrue(u.rim(10, 10) >= 4);
         assertEquals(Underside.RIM_CAP, u.rim(-50, -50), "outside the window counts as inland");
         assertTrue(u.islands() >= 100);
+        assertEquals(60, u.surface(2, 7), "the island surface is seen from a void column beside it");
+        assertEquals(Underside.NONE, u.surface(-50, -50));
     }
 
     @Test

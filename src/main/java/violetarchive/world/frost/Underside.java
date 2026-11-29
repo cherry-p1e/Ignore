@@ -30,6 +30,7 @@ public final class Underside {
     private final int[] bottom;
     private final int[] top;
     private final int[] rim;
+    private final int[] surface;
     private int islands;
 
     private Underside(int minX, int minZ, int size) {
@@ -39,6 +40,7 @@ public final class Underside {
         this.bottom = new int[size * size];
         this.top = new int[size * size];
         this.rim = new int[size * size];
+        this.surface = new int[size * size];
     }
 
     /**
@@ -63,6 +65,7 @@ public final class Underside {
             }
         }
         u.rims();
+        u.surfaces();
         return u;
     }
 
@@ -144,6 +147,48 @@ public final class Underside {
         for (int k = 0; k < rim.length; k++) {
             rim[k] = Math.min(RIM_CAP, (rim[k] + 2) / 3);
         }
+    }
+
+    /** Highest top within {@link #SURFACE_REACH} columns (a separable max filter), NONE where no island is near. */
+    private void surfaces() {
+        int[] rows = new int[size * size];
+        for (int i = 0; i < size; i++) {
+            for (int j = 0; j < size; j++) {
+                int best = NONE;
+                for (int d = -SURFACE_REACH; d <= SURFACE_REACH; d++) {
+                    int jj = j + d;
+                    if (jj >= 0 && jj < size) {
+                        best = Math.max(best, top[i * size + jj]);
+                    }
+                }
+                rows[i * size + j] = best;
+            }
+        }
+        for (int i = 0; i < size; i++) {
+            for (int j = 0; j < size; j++) {
+                int best = NONE;
+                for (int d = -SURFACE_REACH; d <= SURFACE_REACH; d++) {
+                    int ii = i + d;
+                    if (ii >= 0 && ii < size) {
+                        best = Math.max(best, rows[ii * size + j]);
+                    }
+                }
+                surface[i * size + j] = best;
+            }
+        }
+    }
+
+    /** Columns around a spot that count for the local island surface. */
+    public static final int SURFACE_REACH = 6;
+
+    /**
+     * The island's surface level around a column: the highest top within
+     * {@link #SURFACE_REACH} columns. On a convex flank every column's own
+     * top is just above its side faces, so depth under the island is
+     * measured from this instead. NONE where no island is near.
+     */
+    public int surface(int x, int z) {
+        return contains(x, z) ? surface[index(x, z)] : NONE;
     }
 
     public boolean contains(int x, int z) {

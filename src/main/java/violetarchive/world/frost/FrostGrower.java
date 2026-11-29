@@ -365,10 +365,12 @@ public final class FrostGrower {
     }
 
     /**
-     * The cold deepens with depth under the island's top: frost is complete
-     * from {@link #FROST_DEPTH} blocks below the top and fades to nothing
+     * The cold deepens with depth under the island's surface (the highest
+     * top nearby, see {@link Underside#surface}): frost is complete from
+     * {@link #FROST_DEPTH} blocks below it and fades to nothing
      * {@link #CLEAN_DEPTH} blocks below it, so the lit top and the upper
-     * flank keep their own look and thin lips at the rim stay bare.
+     * flank keep their own look. Independently, nothing within
+     * {@link #CLEAN_DEPTH} blocks of a column's own top is ever touched.
      */
     double depthFrost(int top, int y) {
         return FrostNoise.smooth((top - y - CLEAN_DEPTH) / (double) (FROST_DEPTH - CLEAN_DEPTH));
@@ -389,16 +391,17 @@ public final class FrostGrower {
                 }
                 int bottom = u.bottom(x, z);
                 int top = u.top(x, z);
+                int surface = Math.max(top, u.surface(x, z));
                 double thaw = thaw(x, z);
                 // Downward face: crust in noise patches that close up as the frost gets stronger.
-                double p = intensity * depthFrost(top, bottom);
+                double p = intensity * depthFrost(surface, bottom);
                 double cover = GroundCover.noise(seed ^ COVER_SALT, x / 5.0, z / 5.0);
-                if (cover < 0.92 * p && hash(seed, COVER_SALT, x, z) >= thaw
+                if (bottom <= top - 2 && cover < 0.92 * p && hash(seed, COVER_SALT, x, z) >= thaw
                         && canvas.inBounds(x, bottom, z) && canvas.isEndStone(x, bottom, z)) {
                     canvas.set(x, bottom, z, crustMaterial(x, z));
                     count(Formation.CRUST);
                 }
-                rime(u, x, z, bottom, top, intensity, thaw);
+                rime(u, x, z, bottom, top, surface, intensity, thaw);
             }
         }
     }
@@ -408,7 +411,7 @@ public final class FrostGrower {
      * risers between the belly's steps and the outer flank. Faces that look
      * onto the island's top (above a neighbour's top) are never touched.
      */
-    private void rime(Underside u, int x, int z, int bottom, int top, double intensity, double thaw) {
+    private void rime(Underside u, int x, int z, int bottom, int top, int surface, double intensity, double thaw) {
         int[][] sides = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
         int last = Integer.MIN_VALUE;
         int[] below = new int[4];
@@ -427,12 +430,12 @@ public final class FrostGrower {
             if (!exposed || !canvas.isEndStone(x, y, z)) {
                 continue;
             }
-            double p = intensity * depthFrost(top, y) * (1 - thaw);
+            double p = intensity * depthFrost(surface, y) * (1 - thaw);
             double n = GroundCover.noise(seed ^ FLANK_SALT, (x + 0.6 * y) / 4.0, (z - 0.6 * y) / 4.0);
             if (n >= 0.84 * p) {
                 continue;
             }
-            int depth = top - y;
+            int depth = surface - y;
             Part part = depth < 7 ? (hash(seed, FLANK_SALT, x * 31 + y, z) < 0.5 ? Part.CALCITE : Part.SNOW)
                     : depth < 10 ? Part.SNOW : crustMaterial(x + y, z - y);
             canvas.set(x, y, z, part);
@@ -963,13 +966,13 @@ public final class FrostGrower {
         switch (size) {
             case BIG -> {
                 stem = 5 + rnd.nextInt(4);
-                rc = 3.0 + rnd.nextDouble() * 1.2;
-                outer = new double[] {0.5, 0.78, 0.96, 0.96};
-                inner = new double[] {-1, -1, -1, 0.7};
+                rc = 3.2 + rnd.nextDouble() * 1.2;
+                outer = new double[] {0.45, 0.75, 1.0, 1.0};
+                inner = new double[] {-1, -1, -1, 0.78};
             }
             case MEDIUM -> {
                 stem = 3 + rnd.nextInt(3);
-                rc = 1.8 + rnd.nextDouble() * 0.7;
+                rc = 2.2 + rnd.nextDouble() * 0.6;
                 outer = new double[] {0.55, 1.0};
                 inner = new double[] {-1, -1};
             }
