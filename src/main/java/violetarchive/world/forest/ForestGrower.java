@@ -369,7 +369,9 @@ public final class ForestGrower {
             int x = (int) (e.getKey() >> 32);
             int z = (int) (long) e.getKey().intValue();
             double n = GroundCover.noise(seed ^ SHADE_SALT, x / 3.0, z / 3.0);
-            if (e.getValue() < 0.25 || n > 0.1 + 0.6 * e.getValue()) {
+            // Kept light: in game the shade must stay a hint under the crowns,
+            // the amethyst and calcite of the floor still leading.
+            if (e.getValue() < 0.35 || n > 0.5 * e.getValue() - 0.05) {
                 continue;
             }
             for (int y = spot[1] + 2; y >= spot[1] - 3; y--) {
@@ -379,7 +381,7 @@ public final class ForestGrower {
                 if (!canvas.isAir(x, y, z)) {
                     if (canvas.inBounds(x, y + 1, z) && canvas.isAir(x, y + 1, z)) {
                         double near = Math.hypot(x - spot[0], z - spot[2]);
-                        canvas.ground(x, y, z, near < 4 && hash(seed, x, y, z) < 0.45 ? Part.SMOOTH_BASALT : Part.TUFF);
+                        canvas.ground(x, y, z, near < 4 && hash(seed, x, y, z) < 0.3 ? Part.SMOOTH_BASALT : Part.TUFF);
                     }
                     break;
                 }
