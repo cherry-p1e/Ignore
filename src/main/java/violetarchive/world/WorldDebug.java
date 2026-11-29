@@ -103,7 +103,7 @@ final class WorldDebug {
         if (end == null) {
             return reply(source, "no End world is loaded");
         }
-        Player player = sender instanceof Player p ? p : null;
+        Player player = source.getExecutor() instanceof Player p ? p : sender instanceof Player p2 ? p2 : null;
         if (teleport && player == null) {
             return reply(source, "tp forest needs a player");
         }
