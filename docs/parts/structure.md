@@ -15,7 +15,10 @@ an unsealed archive chest is paired with the nearest guard (library: within
 Template Bound mobs (`violetarchive:enemy` = `custodian` / `scribe`) are left
 to the enemy module; the entity transformer only puts them back to the
 template contract after vanilla spawn finalisation (adult, empty hands,
-persistent). Layouts: `docs/parts/buildings.md`. `/violetarchive structure repair` runs the same
+persistent). Layouts: `docs/parts/buildings.md`. The templates are
+45 x 30 x 33 (library) and 13 x 31 x 13 (tower); the chest, guard and Bound
+positions are fixed template coordinates that `StructureNbtTest` and the
+generator's own checks pin down. `/violetarchive structure repair` runs the same
 pass over loaded chunks.
 
 ### Seals

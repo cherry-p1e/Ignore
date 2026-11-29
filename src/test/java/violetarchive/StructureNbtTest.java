@@ -33,27 +33,36 @@ class StructureNbtTest {
     private static final int ARENA_Z0 = 5;
     private static final int ARENA_SIDE = 23;
     private static final int FLOOR_Y = 2;
+    /** Blocks with no place on an End island (overworld masonry, moss, nether growth, ocean). */
+    private static final Set<String> OUT_OF_PLACE = Set.of(
+            "minecraft:stone_bricks", "minecraft:cracked_stone_bricks", "minecraft:mossy_stone_bricks",
+            "minecraft:cobblestone", "minecraft:mossy_cobblestone", "minecraft:moss_block",
+            "minecraft:moss_carpet", "minecraft:cherry_log", "minecraft:stripped_cherry_log",
+            "minecraft:cherry_leaves", "minecraft:warped_wart_block", "minecraft:nether_wart_block",
+            "minecraft:prismarine", "minecraft:prismarine_bricks", "minecraft:dark_prismarine",
+            "minecraft:sculk", "minecraft:vine");
 
     @Test
     void libraryMatchesTheRoomList() throws Exception {
         Map<String, Object> root = NbtStructures.read(bytes("/pack/data/violetarchive/structure/library.nbt"));
         assertEquals(5023, ((Number) root.get("DataVersion")).intValue());
         List<Integer> size = ints(root.get("size"));
-        assertEquals(List.of(45, 16, 33), size);
+        assertEquals(List.of(45, 30, 33), size);
         assertTrue(size.get(0) <= 48 && size.get(2) <= 48, "single jigsaw piece stays within 48");
         Set<String> ids = paletteIds(root);
         assertFalse(ids.stream().anyMatch(id -> id.contains("netherrack") || id.contains("netherite")));
+        assertFalse(ids.stream().anyMatch(OUT_OF_PLACE::contains), "End palette only: " + ids);
         for (String required : List.of(
                 "minecraft:end_stone_bricks",
                 "minecraft:purpur_block",
                 "minecraft:purpur_stairs",
                 "minecraft:cobweb",
-                "minecraft:cherry_log",
-                "minecraft:stripped_cherry_log",
-                "minecraft:cherry_leaves",
+                "minecraft:chorus_plant",
+                "minecraft:chorus_flower",
+                "minecraft:end_stone",
+                "minecraft:deepslate_tile_stairs",
                 "minecraft:bookshelf",
                 "minecraft:chiseled_bookshelf",
-                "minecraft:cracked_stone_bricks",
                 "minecraft:amethyst_block",
                 "minecraft:end_rod",
                 "minecraft:lantern",
@@ -83,7 +92,7 @@ class StructureNbtTest {
         assertEquals(1, entities.guards.size());
         assertEquals(Set.of(List.of(8, 3, 15), List.of(8, 3, 17)), Set.copyOf(entities.bound.get("custodian")));
         assertEquals(List.of(List.of(8, 7, 16)), entities.bound.get("scribe"));
-        assertEquals("minecraft:stone_bricks", blocks.get(List.of(8, 6, 16)).id(), "scribe stands on the gallery");
+        assertEquals("minecraft:deepslate_tiles", blocks.get(List.of(8, 6, 16)).id(), "scribe stands on the gallery");
         for (List<Integer> pos : entities.bound.get("custodian")) {
             assertTrue(Math.abs(pos.get(0) - VAULT.get(0)) <= 6, "custodian near the vault door " + pos);
             assertStandable(blocks, pos);
@@ -132,7 +141,7 @@ class StructureNbtTest {
         for (int x = 26; x <= 36; x++) {
             for (int z = 11; z <= 21; z++) {
                 String id = blocks.get(List.of(x, FLOOR_Y, z)).id();
-                if (id.equals("minecraft:cracked_stone_bricks") || id.equals("minecraft:amethyst_block")) {
+                if (id.equals("minecraft:end_stone") || id.equals("minecraft:amethyst_block")) {
                     scars++;
                 }
             }
@@ -146,9 +155,9 @@ class StructureNbtTest {
         }
         assertTrue(reach(blocks, List.of(12, 3, 16), at -> at.equals(List.of(9, 7, 16))),
                 "the gallery stair is walkable");
-        // Ruined west wing keeps its cherry tree and cobwebs west of the hall.
+        // Ruined west wing: chorus rooted in the broken floor, cobwebs west of the hall.
         assertTrue(blocks.entrySet().stream().anyMatch(e -> e.getKey().get(0) < 6
-                && e.getValue().id().equals("minecraft:cherry_log")));
+                && e.getValue().id().equals("minecraft:chorus_plant")));
         assertTrue(blocks.entrySet().stream().filter(e -> e.getKey().get(0) < 6
                 && e.getValue().id().equals("minecraft:cobweb")).count() >= 4);
 
@@ -161,16 +170,17 @@ class StructureNbtTest {
     void towerIsAClimbOfThreeEncounters() throws Exception {
         Map<String, Object> root = NbtStructures.read(bytes("/pack/data/violetarchive/structure/tower.nbt"));
         assertEquals(5023, ((Number) root.get("DataVersion")).intValue());
-        assertEquals(List.of(13, 28, 13), ints(root.get("size")));
+        assertEquals(List.of(13, 31, 13), ints(root.get("size")));
         Map<List<Integer>, Block> blocks = index(root);
         assertFalse(blocks.values().stream().anyMatch(block -> block.id().contains("netherrack")));
+        assertFalse(blocks.values().stream().anyMatch(block -> OUT_OF_PLACE.contains(block.id())), "End palette only");
         List<Integer> chest = List.of(3, 21, 9);
         List<Integer> sentry = List.of(6, 21, 6);
         Map<String, List<Integer>> tables = chests(blocks);
         assertEquals(Map.of("tower", chest, "mending", List.of(2, 9, 2)), tables);
         assertOnlySealMarker(blocks, chest, 2);
         assertEquals("minecraft:purpur_block", blocks.get(List.of(3, 24, 9)).id(), "canopy over the chest");
-        assertEquals("minecraft:end_rod", blocks.get(List.of(3, 27, 9)).id(), "spire");
+        assertEquals("minecraft:end_rod", blocks.get(List.of(3, 30, 9)).id(), "spire");
         assertEquals("minecraft:end_stone_bricks", blocks.get(List.of(6, 0, 6)).id(), "plinth");
 
         Entities entities = entities(root);
