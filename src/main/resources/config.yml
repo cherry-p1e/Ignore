@@ -136,6 +136,15 @@ world:
     large-bud-shard-chance: 0.35   # large amethyst bud -> 1 shard
     fortune-extra-chance: 0.33     # per Fortune level: +1 shard
     max-fortune: 3
+  # Frozen underside: frost crust, hanging ice spikes and lantern fungi under some outer islands.
+  # Generation only: changes apply to chunks generated afterwards.
+  frost:
+    enabled: true
+    coverage: 0.22                 # share of the outer End (by area) where island bellies freeze
+    spike-length: 1.0              # ice spike lengths (hero spikes 16-30 at 1.0; 0.4-1.5)
+    spike-density: 1.0             # how many spikes grow (0-3)
+    fungi: true                    # hanging frost fungi in thawed colonies
+    fungus-density: 1.0            # how many fungi grow inside a colony (0-2)
   shardling:
     wake-chance: 0.20              # breaking a cluster / budding amethyst in the forest
     wake-cooldown-ticks: 600       # per player

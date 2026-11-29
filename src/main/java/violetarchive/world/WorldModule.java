@@ -1,17 +1,21 @@
 package violetarchive.world;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import java.util.List;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.ShulkerBullet;
+import org.bukkit.generator.BlockPopulator;
 import violetarchive.VioletArchivePlugin;
 import violetarchive.core.ArchiveModule;
 import violetarchive.core.Settings;
 import violetarchive.world.forest.AmethystForestPopulator;
 import violetarchive.world.forest.ForestHarvest;
 import violetarchive.world.forest.ForestListener;
+import violetarchive.world.frost.FrostPopulator;
+import violetarchive.world.frost.FrostTuning;
 import violetarchive.world.sentry.SentryService;
 import violetarchive.world.sentry.SentryTuning;
 import violetarchive.world.shardling.ShardlingService;
@@ -19,9 +23,10 @@ import violetarchive.world.shardling.ShardlingTuning;
 
 /**
  * The outer islands: the amethyst forest (generation, Resonant Shards from
- * crystals), Shardlings that wake in the forest, and the Archive Sentry on
- * tower roofs. Config lives under {@code world.forest}, {@code world.shardling}
- * and {@code world.sentry}.
+ * crystals), the frozen underside of some island bellies (generation only),
+ * Shardlings that wake in the forest, and the Archive Sentry on tower roofs.
+ * Config lives under {@code world.forest}, {@code world.frost},
+ * {@code world.shardling} and {@code world.sentry}.
  *
  * <p>Cross-module API: {@link #reflect} lets another module (for example a
  * parry) send a sentry's bullet back at it. Every live Shardling and Sentry is
@@ -34,6 +39,7 @@ public final class WorldModule implements ArchiveModule {
     private ShardlingService shardlings;
     private SentryService sentries;
     private ForestHarvest harvest;
+    private FrostPopulator frost;
 
     @Override
     public String id() {
@@ -47,10 +53,12 @@ public final class WorldModule implements ArchiveModule {
         Settings settings = plugin.settings().section("world");
         var events = plugin.getServer().getPluginManager();
 
-        AmethystForestPopulator populator = new AmethystForestPopulator(plugin);
-        events.registerEvents(new ForestListener(populator), plugin);
+        AmethystForestPopulator forest = new AmethystForestPopulator(plugin);
+        frost = new FrostPopulator(plugin, FrostTuning.from(settings.section("frost")));
+        List<BlockPopulator> populators = List.of(forest, frost);
+        events.registerEvents(new ForestListener(populators), plugin);
         for (World world : Bukkit.getWorlds()) {
-            ForestListener.attach(world, populator);
+            ForestListener.attach(world, populators);
         }
 
         shardlings = new ShardlingService(plugin, ShardlingTuning.from(settings.section("shardling")));
@@ -95,6 +103,10 @@ public final class WorldModule implements ArchiveModule {
 
     ForestHarvest harvest() {
         return harvest;
+    }
+
+    FrostPopulator frost() {
+        return frost;
     }
 
     boolean enabled() {
