@@ -22,7 +22,8 @@ import java.util.Set;
  * if any block would fall outside the canvas, the tree is planned again
  * smaller, otherwise skipped, so trees never look cut off. It also clears
  * vanilla chorus plants rooted in forest chunks, lays the amethyst shed
- * under crowns and the few crystals at tree feet. Deterministic for a seed.
+ * under crowns, the few crystals at tree feet and, after all of a chunk's trees
+ * stand, their crystal {@link Undergrowth}. Deterministic for a seed.
  */
 public final class ForestGrower {
 
@@ -90,6 +91,12 @@ public final class ForestGrower {
          */
         void ground(int x, int y, int z, Part part);
 
+        /**
+         * True for floor the undergrowth may stand on: end stone, the
+         * amethyst shed or calcite (never a root, log, crystal or chorus).
+         */
+        boolean isGround(int x, int y, int z);
+
         /** True if the chunk is amethyst forest (chorus rooted there is cleared). */
         default boolean isForestChunk(long seed, int chunkX, int chunkZ) {
             return ForestNoise.isForestChunk(seed, chunkX, chunkZ);
@@ -131,11 +138,29 @@ public final class ForestGrower {
     private final Canvas canvas;
     private final long seed;
     private final Map<Species, Integer> grown = new EnumMap<>(Species.class);
+    private final Undergrowth undergrowth;
+    /** Trees committed by the last {@link #grow} call or {@link #plantOne}, waiting for their drift. */
+    private final List<Committed> committed = new ArrayList<>();
     private int chorusCleared;
 
+    /** A tree written to the canvas: its kind, spot and solid footprint at y = 1 (spot-relative x, z). */
+    private record Committed(Species species, boolean hero, int[] spot, List<int[]> foot) {
+    }
+
     public ForestGrower(Canvas canvas, long seed) {
+        this(canvas, seed, 1.0);
+    }
+
+    /** @param undergrowth density of the crystal undergrowth at tree feet (1 = default, 0 = none) */
+    public ForestGrower(Canvas canvas, long seed, double undergrowth) {
         this.canvas = canvas;
         this.seed = seed;
+        this.undergrowth = new Undergrowth(canvas, seed, undergrowth);
+    }
+
+    /** The undergrowth pieces placed so far (for tests and previews). */
+    List<Undergrowth.Piece> undergrowth() {
+        return undergrowth.pieces();
     }
 
     /** How many trees of each kind were grown so far (for tests and previews). */
@@ -176,6 +201,19 @@ public final class ForestGrower {
                 plant(tree.species(), tree.hero(), tree.seed(), spot);
             }
         }
+        growUndergrowth();
+    }
+
+    /**
+     * Lays the crystal undergrowth of every tree committed since the last
+     * call, after all of them stand, so a drift never takes a block a tree
+     * of the same chunk would need.
+     */
+    void growUndergrowth() {
+        for (Committed tree : committed) {
+            undergrowth.drift(tree.species(), tree.hero(), tree.spot(), tree.foot());
+        }
+        committed.clear();
     }
 
     private static long column(int x, int z) {
@@ -214,6 +252,13 @@ public final class ForestGrower {
             }
             plan.commit();
             shed(shape, spot, treeSeed);
+            List<int[]> foot = new ArrayList<>();
+            for (TreeShape.Voxel v : shape.voxels()) {
+                if (v.y() == 1 && part(v.role(), species).solid) {
+                    foot.add(new int[] {v.x(), v.z()});
+                }
+            }
+            committed.add(new Committed(species, hero, spot, foot));
             grown.merge(species, 1, Integer::sum);
             return species;
         }

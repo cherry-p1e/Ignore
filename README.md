@@ -441,7 +441,7 @@ Amethyst forest: this is a populator, not a structure. Past 1024 blocks from the
 - paints the chunk with `violetarchive:amethyst_forest`;
 - clears vanilla chorus plants rooted in the forest (whole plants only, so nothing floats) and keeps the floor calm: end stone with rare large amethyst patches;
 - grows trees that read as trees from afar: each has at most three materials, one per part (a dark trunk and limbs, an amethyst crown, a few crystal accents), and trees stand apart with air between them. Positions come from a seeded 10-block grid with spacing by crown size, so there are clearings and no merged crowns. Broad crystal trees (15-21 blocks) have a 2x2 deepslate trunk with a flared foot and roots, 2-4 limbs at staggered heights that each fork once, and an umbrella crown of 2-4 amethyst lobes with sky between them, clusters on top and a pearlescent froglight glowing under the biggest lobes; the end stone under them is strewn with amethyst like petals under a cherry tree. Crystal spires (15-26 blocks) grow in their own groves: one faceted amethyst prism with a fan of smaller prisms, clusters on the tips and a calcite ring at the foot. Young trees, bare blackstone dead trees and fallen deepslate logs fill in between;
-- scatters buds, clusters and a few end rods as undergrowth, in drifts rather than evenly.
+- grows crystal undergrowth in drifts at tree feet, never over open ground: low amethyst shrubs (calcite ones by the spires) right at the root flare, thinning outward into lone buds, with a longer tongue toward the light where a tree stands at a clearing's rim. Only small and medium buds, so it gives no shards and wakes no Shardlings; `world.forest.undergrowth` scales it.
 
 The biome has dark, nearly neutral fog (distant trees keep their colours and fade into the black sky), end-rod, violet and cyan particles, and endermen spawn there.
 
@@ -598,6 +598,7 @@ A dropped Ration, Anima or Vindicta book floats upward for 60 t, unless there is
 | `forest.large-bud-shard-chance` | 0.35 | 0-1 | large bud → shard |
 | `forest.fortune-extra-chance` | 0.33 | 0-1 | per Fortune level: +1 shard |
 | `forest.max-fortune` | 3 | 0-10 | |
+| `forest.undergrowth` | 1.0 | 0-2 | crystal undergrowth at tree feet (new chunks; 0 = none) |
 | `frost.enabled` | true | | frozen underside on/off (new chunks only) |
 | `frost.coverage` | 0.22 | 0-1 | share of the outer End whose island bellies freeze |
 | `frost.spike-length` | 1.0 | 0.4-1.5 | spike lengths (hero 16-30 at 1.0) |
@@ -753,7 +754,7 @@ Rules every module follows:
 
 Testing:
 
-- Unit tests (`src/test`, JUnit 5, run by `mvn package`) cover the pure decision and geometry classes: `AttackPicker`, `CustodianPicker`, the Scribe/Bound decisions, steering and hit shapes, `TokenCoordinator`, `ParryWindow`, `RationChoice`, `AnimaStep`/`AnimaRoll`, `KeySong`, `BookRoll`, arming logic, `TeleportClamp`, forest noise/cells/column scan/shard roll/ground cover/tree growth (`ForestGrower` on an in-memory island), frost noise coverage and fade, underside scan, frost growth (`FrostGrower` on an in-memory island with a belly: region bounds, top untouched, nothing floating, palette roles, options, biome band), `StraightFlight`, `RingBand`. `DatapackTest` and `StructureNbtTest` check the datapack JSON, the NBT templates and the DataVersion.
+- Unit tests (`src/test`, JUnit 5, run by `mvn package`) cover the pure decision and geometry classes: `AttackPicker`, `CustodianPicker`, the Scribe/Bound decisions, steering and hit shapes, `TokenCoordinator`, `ParryWindow`, `RationChoice`, `AnimaStep`/`AnimaRoll`, `KeySong`, `BookRoll`, arming logic, `TeleportClamp`, forest noise/cells/column scan/shard roll/ground cover/tree growth/undergrowth drifts (`ForestGrower` on an in-memory island), frost noise coverage and fade, underside scan, frost growth (`FrostGrower` on an in-memory island with a belly: region bounds, top untouched, nothing floating, palette roles, options, biome band), `StraightFlight`, `RingBand`. `DatapackTest` and `StructureNbtTest` check the datapack JSON, the NBT templates and the DataVersion.
 - In-game self-tests (above) cover everything that needs a server.
 - Nothing has been verified by a real player with a real client yet. See the next section.
 

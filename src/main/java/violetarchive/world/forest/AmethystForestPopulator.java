@@ -43,9 +43,12 @@ public final class AmethystForestPopulator extends BlockPopulator {
     /** Block data per {@link ForestGrower.Part} and {@link ForestGrower.Face}. */
     private final BlockData[][] parts;
     private final AtomicBoolean warned = new AtomicBoolean();
+    /** Density of the crystal undergrowth at tree feet (config {@code world.forest.undergrowth}). */
+    private final double undergrowth;
 
-    public AmethystForestPopulator(JavaPlugin plugin) {
+    public AmethystForestPopulator(JavaPlugin plugin, double undergrowth) {
         this.plugin = plugin;
+        this.undergrowth = undergrowth;
         this.biome = ForestBiome.biome();
         GroundCover.Cover[] kinds = GroundCover.Cover.values();
         this.covers = new BlockData[kinds.length];
@@ -119,7 +122,7 @@ public final class AmethystForestPopulator extends BlockPopulator {
         } else if (warned.compareAndSet(false, true)) {
             plugin.getLogger().warning("violetarchive:amethyst_forest is not registered; skipping biome paint");
         }
-        ForestGrower grower = new ForestGrower(new RegionCanvas(region), worldInfo.getSeed());
+        ForestGrower grower = new ForestGrower(new RegionCanvas(region), worldInfo.getSeed(), undergrowth);
         grower.clearChorus(chunkX, chunkZ, minY, maxY);
         List<int[]> surface = new ArrayList<>();
         for (int x = baseX; x < baseX + 16; x++) {
@@ -184,6 +187,12 @@ public final class AmethystForestPopulator extends BlockPopulator {
             if (region.isInRegion(x, y, z)) {
                 region.setBlockData(x, y, z, parts[part.ordinal()][facing.ordinal()].clone());
             }
+        }
+
+        @Override
+        public boolean isGround(int x, int y, int z) {
+            Material type = region.getType(x, y, z);
+            return type == Material.END_STONE || type == Material.AMETHYST_BLOCK || type == Material.CALCITE;
         }
 
         @Override

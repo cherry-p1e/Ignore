@@ -40,8 +40,7 @@ public final class ForestLayout {
     static Tree candidate(long seed, int cellX, int cellZ) {
         int x = cellX * CELL + (int) (GroundCover.hash(seed ^ X_SALT, cellX, cellZ) * CELL);
         int z = cellZ * CELL + (int) (GroundCover.hash(seed ^ Z_SALT, cellX, cellZ) * CELL);
-        double density = GroundCover.noise(seed ^ DENSITY_SALT, x / 56.0, z / 56.0);
-        double presence = Math.clamp((density - 0.2) / 0.3, 0.0, 1.0);
+        double presence = presence(seed, x, z);
         if (GroundCover.hash(seed ^ KEEP_SALT, cellX, cellZ) >= 0.1 + 0.9 * presence) {
             return null;
         }
@@ -63,6 +62,15 @@ public final class ForestLayout {
                 + (hero ? 1.0 : species.big ? 0.5 : 0.0);
         long treeSeed = seed ^ (cellX * 0x9E3779B97F4A7C15L) ^ (cellZ * 0xC2B2AE3D27D4EB4FL) ^ TREE_SALT;
         return new Tree(x, z, species, hero, priority, treeSeed);
+    }
+
+    /**
+     * How wooded the ground at a block is, 0 in a clearing to 1 deep in a
+     * stand: the share of cells there that keep a tree is {@code 0.1 + 0.9 * presence}.
+     */
+    static double presence(long seed, int x, int z) {
+        double density = GroundCover.noise(seed ^ DENSITY_SALT, x / 56.0, z / 56.0);
+        return Math.clamp((density - 0.2) / 0.3, 0.0, 1.0);
     }
 
     static boolean spireGrove(double grove) {

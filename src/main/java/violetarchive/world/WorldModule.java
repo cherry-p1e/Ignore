@@ -53,7 +53,8 @@ public final class WorldModule implements ArchiveModule {
         Settings settings = plugin.settings().section("world");
         var events = plugin.getServer().getPluginManager();
 
-        AmethystForestPopulator forest = new AmethystForestPopulator(plugin);
+        AmethystForestPopulator forest = new AmethystForestPopulator(plugin,
+                settings.section("forest").num("undergrowth", 1.0, 0.0, 2.0));
         frost = new FrostPopulator(plugin, FrostTuning.from(settings.section("frost")));
         List<BlockPopulator> populators = List.of(forest, frost);
         events.registerEvents(new ForestListener(populators), plugin);

@@ -136,6 +136,9 @@ world:
     large-bud-shard-chance: 0.35   # large amethyst bud -> 1 shard
     fortune-extra-chance: 0.33     # per Fortune level: +1 shard
     max-fortune: 3
+    # Crystal undergrowth in drifts at tree feet (generation only: new chunks). 1 = default, 0 = none, up to 2.
+    # Only amethyst blocks, calcite and small/medium buds: no shards, never wakes Shardlings.
+    undergrowth: 1.0
   # Frozen underside: frost crust, hanging ice spikes and lantern fungi under some outer islands.
   # Generation only: changes apply to chunks generated afterwards.
   frost:

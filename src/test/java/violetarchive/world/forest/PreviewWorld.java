@@ -26,6 +26,8 @@ final class PreviewWorld {
     final byte[] blocks;
     final byte[] faces;
     /** Set when a canvas was written outside its region. */
+    /** Undergrowth pieces placed by {@link #populate}. */
+    final List<Undergrowth.Piece> pieces = new ArrayList<>();
     boolean outOfRegionWrite;
     /** Set when a crystal was placed with nothing solid behind it. */
     boolean looseCrystal;
@@ -162,6 +164,7 @@ final class PreviewWorld {
         if (surface.size() >= 16) {
             grower.grow(chunkX, chunkZ, surface);
             grower.grown().forEach((kind, count) -> grown.merge(kind, count, Integer::sum));
+            pieces.addAll(grower.undergrowth());
         }
         return grower;
     }
@@ -235,6 +238,13 @@ final class PreviewWorld {
                     overwrote = true;
                 }
                 put(x, y, z, PART + part.ordinal(), facing.ordinal());
+            }
+
+            @Override
+            public boolean isGround(int x, int y, int z) {
+                int code = get(x, y, z);
+                return code == END_STONE || code == PART + ForestGrower.Part.AMETHYST.ordinal()
+                        || code == PART + ForestGrower.Part.CALCITE.ordinal();
             }
 
             @Override
